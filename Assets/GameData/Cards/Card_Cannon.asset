@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4a302a6e428af37186216fb6d15ad9e, type: 3}
+  m_Name: Card_Cannon
+  m_EditorClassIdentifier: Assembly-CSharp::ArcaneTowers.CardData
+  cardName: "\u0413\u0430\u0440\u043C\u0430\u0442\u0430"
+  manaCost: 3
+  cardIcon: {fileID: 21300000, guid: 243e6037a12de29a185341313540c469, type: 3}
+  cardType: 0
+  unitPrefab: {fileID: 2620770838228091510, guid: 97a14909554b77129a0d77c852d08ff7, type: 3}
+  enemyUnitPrefab: {fileID: 2833830537043820002, guid: f7a6bdc12e18a204f8311b63e472e454, type: 3}
+  unitData: {fileID: 11400000, guid: a97e587618144c25dbfe4811d36be577, type: 2}
+  spawnCount: 1
+  spellType: 0
+  spellRadius: 3
+  spellValue: 180
+  spellVfxPrefab: {fileID: 0}

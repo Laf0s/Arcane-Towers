@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4a302a6e428af37186216fb6d15ad9e, type: 3}
+  m_Name: Card_Warrior
+  m_EditorClassIdentifier: Assembly-CSharp::ArcaneTowers.CardData
+  cardName: "\u041B\u0438\u0446\u0430\u0440"
+  manaCost: 3
+  cardIcon: {fileID: 21300000, guid: e9e5acfbb2b216830b0a0b2df1acb424, type: 3}
+  cardType: 0
+  unitPrefab: {fileID: 8000748441773254152, guid: 4b5336c127a705973a780cfeee14a7bb, type: 3}
+  enemyUnitPrefab: {fileID: 4473087684438298335, guid: 706a176b39493ef029ece3e0efe85250, type: 3}
+  unitData: {fileID: 11400000, guid: e0a4fd2258c008f238b13292b0276c54, type: 2}
+  spawnCount: 1
+  spellType: 0
+  spellRadius: 3
+  spellValue: 180
+  spellVfxPrefab: {fileID: 0}

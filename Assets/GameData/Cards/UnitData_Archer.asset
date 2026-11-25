@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2fce3428606ec05288d9be392ca3488a, type: 3}
+  m_Name: UnitData_Archer
+  m_EditorClassIdentifier: Assembly-CSharp::ArcaneTowers.UnitData
+  unitName: "\u041B\u0443\u0447\u043D\u0438\u043A"
+  icon: {fileID: 0}
+  maxHealth: 260
+  moveSpeed: 3.2
+  movementType: 0
+  isBuilding: 0
+  buildingLifetime: 0
+  attackDamage: 36
+  attackInterval: 1.15
+  attackRange: 3.4
+  detectionRadius: 7.5
+  targetType: 0
+  splashRadius: 0
+  isRanged: 1
+  projectilePrefab: {fileID: 1068063526309154034, guid: 2d1a6b763a7a501d2850650f9499d8da, type: 3}

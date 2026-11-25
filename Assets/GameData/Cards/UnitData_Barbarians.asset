@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2fce3428606ec05288d9be392ca3488a, type: 3}
+  m_Name: UnitData_Barbarians
+  m_EditorClassIdentifier: Assembly-CSharp::ArcaneTowers.UnitData
+  unitName: "\u0412\u0430\u0440\u0432\u0430\u0440\u0438 x2"
+  icon: {fileID: 0}
+  maxHealth: 380
+  moveSpeed: 3.5
+  movementType: 0
+  isBuilding: 0
+  buildingLifetime: 0
+  attackDamage: 62
+  attackInterval: 1.1
+  attackRange: 1.5
+  detectionRadius: 7.5
+  targetType: 1
+  splashRadius: 0
+  isRanged: 0
+  projectilePrefab: {fileID: 0}

@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4a302a6e428af37186216fb6d15ad9e, type: 3}
+  m_Name: Card_Mage
+  m_EditorClassIdentifier: Assembly-CSharp::ArcaneTowers.CardData
+  cardName: "\u0410\u0440\u043A\u0430\u043D-\u041C\u0430\u0433"
+  manaCost: 4
+  cardIcon: {fileID: 21300000, guid: 8a252dd220e5cd560a7b48fc22b02300, type: 3}
+  cardType: 0
+  unitPrefab: {fileID: 1188343898830017024, guid: fca2443a0a89b6328b710f3c3ebb6b8e, type: 3}
+  enemyUnitPrefab: {fileID: 2280653260212873766, guid: 828fc042e78a98dfcb450456bdfb8254, type: 3}
+  unitData: {fileID: 11400000, guid: f7d6b7042c25a2ca7998d5035da0c0a5, type: 2}
+  spawnCount: 1
+  spellType: 0
+  spellRadius: 3
+  spellValue: 180
+  spellVfxPrefab: {fileID: 0}

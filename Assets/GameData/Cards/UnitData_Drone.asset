@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2fce3428606ec05288d9be392ca3488a, type: 3}
+  m_Name: UnitData_Drone
+  m_EditorClassIdentifier: Assembly-CSharp::ArcaneTowers.UnitData
+  unitName: "\u0414\u0440\u043E\u043D"
+  icon: {fileID: 0}
+  maxHealth: 240
+  moveSpeed: 3.6
+  movementType: 1
+  isBuilding: 0
+  buildingLifetime: 0
+  attackDamage: 42
+  attackInterval: 1.1
+  attackRange: 3
+  detectionRadius: 7.5
+  targetType: 0
+  splashRadius: 0
+  isRanged: 1
+  projectilePrefab: {fileID: 4516977675429052785, guid: 160b8c32f51432c4bb2cfe0761f2f062, type: 3}

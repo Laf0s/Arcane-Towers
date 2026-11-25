@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4a302a6e428af37186216fb6d15ad9e, type: 3}
+  m_Name: Card_Drone
+  m_EditorClassIdentifier: Assembly-CSharp::ArcaneTowers.CardData
+  cardName: "\u0414\u0440\u043E\u043D"
+  manaCost: 4
+  cardIcon: {fileID: 21300000, guid: b29f412d17f557d03add97fb38831e94, type: 3}
+  cardType: 0
+  unitPrefab: {fileID: 2497636553002099872, guid: 5489f1b788d94741c9529203b16378fa, type: 3}
+  enemyUnitPrefab: {fileID: 5562063883701377006, guid: 961d62cf7f843000692ffacb82821b5d, type: 3}
+  unitData: {fileID: 11400000, guid: 210caa4e942dad9cf978f892d848fa79, type: 2}
+  spawnCount: 1
+  spellType: 0
+  spellRadius: 3
+  spellValue: 180
+  spellVfxPrefab: {fileID: 0}

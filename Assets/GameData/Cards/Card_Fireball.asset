@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4a302a6e428af37186216fb6d15ad9e, type: 3}
+  m_Name: Card_Fireball
+  m_EditorClassIdentifier: Assembly-CSharp::ArcaneTowers.CardData
+  cardName: "\u041A\u0443\u043B\u044F \u0432\u043E\u0433\u043D\u044E"
+  manaCost: 4
+  cardIcon: {fileID: 21300000, guid: 53d494c3a13106b9091558ae3e940eaa, type: 3}
+  cardType: 1
+  unitPrefab: {fileID: 0}
+  enemyUnitPrefab: {fileID: 0}
+  unitData: {fileID: 0}
+  spawnCount: 1
+  spellType: 0
+  spellRadius: 3.5
+  spellValue: 180
+  spellVfxPrefab: {fileID: 8653910417455327037, guid: 86956335a663dabdb91baff9bff1ad3d, type: 3}

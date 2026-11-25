@@ -1,0 +1,52 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5296672c3379bc10988406cb0376d2cd, type: 3}
+  m_Name: GameConfig
+  m_EditorClassIdentifier: Assembly-CSharp::ArcaneTowers.GameConfig
+  kingTowerModel: {fileID: 148618, guid: 092595d39c7f3fe40bc19e13323f824d, type: 3}
+  princessTowerModel: {fileID: 147310, guid: b1ad8ef6890687249a641abef8e26baf, type: 3}
+  bridgeModel: {fileID: 189614, guid: a0cb2c321fdf00a4ba429209e735b448, type: 3}
+  treeModel: {fileID: 186820, guid: febadf3b0ed1d014bb1b9dcd8b633299, type: 3}
+  rockModel: {fileID: 1994015782226202, guid: dc9954dcaaaee02409e17bacb3dcc453, type: 3}
+  fenceModel: {fileID: 184858, guid: f5e310684d533124e895f9100f7931f4, type: 3}
+  flowerModel: {fileID: 191548, guid: 122f65ce20a93d54d9dcba16303e0785, type: 3}
+  bushModel: {fileID: 192992, guid: f21c48374d4fdc4489f7894214718503, type: 3}
+  warriorPlayerModel: {fileID: 1835885862194036, guid: c647a6e9ba715004ebbf4dc6d7bd1e7a, type: 3}
+  warriorEnemyModel: {fileID: 1835885862194036, guid: c647a6e9ba715004ebbf4dc6d7bd1e7a, type: 3}
+  warriorWeapon: {fileID: 131468, guid: f61def225eac3e247985f6679965a655, type: 3}
+  warriorShield: {fileID: 161448, guid: f0c4e90df1d6a824ebcb721e170afd4d, type: 3}
+  archerPlayerModel: {fileID: 928723031, guid: 44e54165d41e34c41ba73a629630ce03, type: 3}
+  archerEnemyModel: {fileID: 928723031, guid: 44e54165d41e34c41ba73a629630ce03, type: 3}
+  bowPrefab: {fileID: 541161434969903019, guid: 3c780a3b048a98395ad59aaa9a990f7b, type: 3}
+  arrowPrefab: {fileID: 1068063526309154034, guid: 2d1a6b763a7a501d2850650f9499d8da, type: 3}
+  golemModel: {fileID: 1077356408, guid: c6cfc32748fb5004aa11a1be074b5c58, type: 3}
+  droneModel: {fileID: 1839304754744059133, guid: cc2904f8420d54e45b80616562ff859c, type: 3}
+  fireballVfxPrefab: {fileID: 8194992990867289339, guid: 99bc28c0d45f51c4fbac01080b73edc7, type: 3}
+  healVfxPrefab: {fileID: 3280519133390621005, guid: a71be3e7990efb040a07565c43cbb198, type: 3}
+  hitImpactVfxPrefab: {fileID: 2708598583397607911, guid: 6398d43fe79ea0140913dc5530c646af, type: 3}
+  towerExplosionVfxPrefab: {fileID: 2433282508537954060, guid: 3ef3ae421f71c5c4e97fe12dc2fc6312, type: 3}
+  battleMusic: {fileID: 8300000, guid: 20dbbb9f727fd754cba409a193eb99c3, type: 3}
+  doubleEnergyMusic: {fileID: 8300000, guid: 1b197323357862a44b90b0f13b8f26d0, type: 3}
+  spawnSound: {fileID: 8300000, guid: dca3084cb66e8824bab682c584bec504, type: 3}
+  towerShotSound: {fileID: 8300000, guid: f04e727eb33a06d23a581f603e5fd242, type: 3}
+  hitSound: {fileID: 8300000, guid: dde968e70127c6714b958e30280dda62, type: 3}
+  swordAttackSound: {fileID: 8300000, guid: d83648f54bf547c32bf7d7f8afcf2203, type: 3}
+  bowAttackSound: {fileID: 8300000, guid: 03fbc16f7f08a081cb37c5995d05cec5, type: 3}
+  golemAttackSound: {fileID: 8300000, guid: ebff1faa8f527c4349275acf466cc3dc, type: 3}
+  droneAttackSound: {fileID: 8300000, guid: 7418a1f4b6dbb530fade2e97e7076b74, type: 3}
+  fireballSound: {fileID: 8300000, guid: 671dd3cdf7f93520f8384bc67ab35789, type: 3}
+  healSound: {fileID: 8300000, guid: 27cd518ed6cc0f5e5953012359ad4391, type: 3}
+  spellSound: {fileID: 8300000, guid: 616cf7f5cffb52e4caa0df9070ee4067, type: 3}
+  uiClickSound: {fileID: 8300000, guid: 795c4ea2ea1ffc54982c652644a64520, type: 3}
+  towerDestroySound: {fileID: 8300000, guid: 87966cc4ba611d2dca16736bcfe95d19, type: 3}
+  victorySound: {fileID: 8300000, guid: 4dbfbd1a56081db4ca174255a4d56b1f, type: 3}
+  defeatSound: {fileID: 8300000, guid: 35ce408210dfa9843ba14da86f8efb4e, type: 3}
