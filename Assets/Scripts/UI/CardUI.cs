@@ -30,6 +30,14 @@ namespace ArcaneTowers
 
         public static CardUI SelectedCard { get; private set; }
 
+        private bool IsInteractionAllowed()
+        {
+            if (isNextCardPreview || currentCard == null) return false;
+            if (Time.timeScale <= 0.01f) return false;
+            if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return false;
+            return true;
+        }
+
         private void Awake()
         {
             rectTransform = GetComponent<RectTransform>();
@@ -56,11 +64,35 @@ namespace ArcaneTowers
                 badgeRect.pivot = new Vector2(0.06f, 0.94f);
                 badgeRect.anchoredPosition = new Vector2(2f, -2f);
             }
+
+            // Події кліку та перетягування приймає лише кореневий елемент слота картки
+            Image rootImg = GetComponent<Image>();
+            if (rootImg != null) rootImg.raycastTarget = !isNextCardPreview;
+
+            Graphic[] childGraphics = GetComponentsInChildren<Graphic>(true);
+            for (int i = 0; i < childGraphics.Length; i++)
+            {
+                if (childGraphics[i] != null && childGraphics[i].gameObject != gameObject)
+                {
+                    childGraphics[i].raycastTarget = false;
+                }
+            }
+        }
+
+        private void OnDisable()
+        {
+            CancelInteraction();
         }
 
         private void Update()
         {
             if (currentCard == null || isNextCardPreview) return;
+
+            if ((isDragging || isSelected) && !IsInteractionAllowed())
+            {
+                CancelInteraction();
+                return;
+            }
 
             bool hasEnoughMana = ManaSystem.Instance != null && ManaSystem.Instance.HasMana(currentCard.manaCost);
             if (disabledOverlay != null)
@@ -77,6 +109,31 @@ namespace ArcaneTowers
             }
         }
 
+        public void CancelInteraction()
+        {
+            isDragging = false;
+            isSelected = false;
+            if (SelectedCard == this) SelectedCard = null;
+            if (cardOutline != null) cardOutline.enabled = false;
+            if (canvasGroup != null)
+            {
+                canvasGroup.alpha = 1.0f;
+                canvasGroup.blocksRaycasts = true;
+            }
+            transform.localScale = Vector3.one;
+            if (rectTransform != null) rectTransform.anchoredPosition = originalAnchoredPosition;
+
+            if (DeploymentIndicator.Instance != null)
+            {
+                DeploymentIndicator.Instance.Hide();
+            }
+
+            if (BattleHUD.Instance != null)
+            {
+                BattleHUD.Instance.SyncArenaClickCatcherState();
+            }
+        }
+
         public void Setup(CardData card)
         {
             SetupCard(card);
@@ -87,6 +144,7 @@ namespace ArcaneTowers
             currentCard = card;
             if (card == null)
             {
+                CancelInteraction();
                 gameObject.SetActive(false);
                 return;
             }
@@ -113,7 +171,7 @@ namespace ArcaneTowers
             if (manaCostText != null) manaCostText.text = card.manaCost.ToString();
             if (cardNameText != null) cardNameText.text = card.cardName;
 
-            Deselect();
+            CancelInteraction();
         }
 
         private static Sprite ResolveCardSprite(CardData card)
@@ -135,7 +193,7 @@ namespace ArcaneTowers
 
         public void OnPointerEnter(PointerEventData eventData)
         {
-            if (isNextCardPreview || isDragging) return;
+            if (!IsInteractionAllowed() || isDragging) return;
             transform.localScale = Vector3.one * 1.08f;
         }
 
@@ -147,7 +205,8 @@ namespace ArcaneTowers
 
         public void OnPointerClick(PointerEventData eventData)
         {
-            if (isNextCardPreview || isDragging) return;
+            if (!IsInteractionAllowed() || isDragging) return;
+            if (eventData != null && eventData.button != PointerEventData.InputButton.Left) return;
 
             if (AudioManager.Instance != null)
             {
@@ -169,6 +228,18 @@ namespace ArcaneTowers
             SelectedCard = this;
             if (cardOutline != null) cardOutline.enabled = true;
             transform.localScale = Vector3.one * 1.12f;
+
+            if (currentCard != null && DeploymentIndicator.Instance != null)
+            {
+                bool showZones = currentCard.cardType == CardType.Unit;
+                bool allowPocket = showZones && (currentCard.unitData == null || !currentCard.unitData.isBuilding);
+                DeploymentIndicator.Instance.ShowTerritoryOnly(showZones, allowPocket);
+            }
+
+            if (BattleHUD.Instance != null)
+            {
+                BattleHUD.Instance.SyncArenaClickCatcherState();
+            }
         }
 
         public void Deselect()
@@ -182,11 +253,22 @@ namespace ArcaneTowers
             {
                 DeploymentIndicator.Instance.Hide();
             }
+
+            if (BattleHUD.Instance != null)
+            {
+                BattleHUD.Instance.SyncArenaClickCatcherState();
+            }
         }
 
         public void OnBeginDrag(PointerEventData eventData)
         {
-            if (isNextCardPreview || currentCard == null) return;
+            if (!IsInteractionAllowed()) return;
+            if (eventData != null && eventData.button != PointerEventData.InputButton.Left) return;
+
+            if (SelectedCard != null && SelectedCard != this)
+            {
+                SelectedCard.Deselect();
+            }
 
             isDragging = true;
             dragPointerAnchoredPos = rectTransform.anchoredPosition;
@@ -201,14 +283,20 @@ namespace ArcaneTowers
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (!isDragging || currentCard == null) return;
+            if (!isDragging || !IsInteractionAllowed())
+            {
+                if (isDragging) CancelInteraction();
+                return;
+            }
 
             if (canvas != null)
             {
                 dragPointerAnchoredPos += eventData.delta / canvas.scaleFactor;
             }
 
-            bool isOverArena = eventData.position.y > Screen.height * 0.20f;
+            bool isOverArena = (BattleHUD.Instance != null)
+                ? BattleHUD.Instance.IsScreenPointOverArena(eventData.position)
+                : (eventData.position.y > Screen.height * 0.22f);
             if (isOverArena)
             {
                 // Зменшуємо картку над полем бою, щоб не закривати зону висадки
@@ -233,11 +321,15 @@ namespace ArcaneTowers
                     Vector3 worldPoint = ray.GetPoint(enter);
                     bool isValid = DeckManager.Instance != null && DeckManager.Instance.CanDeployAt(currentCard, worldPoint);
                     float radius = (currentCard.cardType == CardType.Spell) ? currentCard.spellRadius : 1.2f;
+                    bool showZones = currentCard.cardType == CardType.Unit;
+                    bool allowPocket = showZones && (currentCard.unitData == null || !currentCard.unitData.isBuilding);
 
                     if (DeploymentIndicator.Instance != null)
                     {
                         if (isOverArena)
-                            DeploymentIndicator.Instance.Show(worldPoint, radius, isValid, currentCard.cardType == CardType.Unit);
+                            DeploymentIndicator.Instance.Show(worldPoint, radius, isValid, showZones, allowPocket);
+                        else if (isSelected)
+                            DeploymentIndicator.Instance.ShowTerritoryOnly(showZones, allowPocket);
                         else
                             DeploymentIndicator.Instance.Hide();
                     }
@@ -252,8 +344,36 @@ namespace ArcaneTowers
 
             canvasGroup.alpha = 1.0f;
             canvasGroup.blocksRaycasts = true;
-            transform.localScale = isSelected ? (Vector3.one * 1.08f) : Vector3.one;
             rectTransform.anchoredPosition = originalAnchoredPosition;
+
+            if (!IsInteractionAllowed())
+            {
+                CancelInteraction();
+                return;
+            }
+
+            bool isOverArena = (BattleHUD.Instance != null)
+                ? BattleHUD.Instance.IsScreenPointOverArena(eventData.position)
+                : (eventData.position.y > Screen.height * 0.20f);
+
+            if (!isOverArena)
+            {
+                // На тачпаді короткий клік часто має мікрозсув >10px і переходить у Drag замість Click
+                float dragPixels = Vector2.Distance(eventData.pressPosition, eventData.position);
+                if (dragPixels < 65f)
+                {
+                    if (isSelected) Deselect();
+                    else Select();
+                    return;
+                }
+
+                transform.localScale = isSelected ? (Vector3.one * 1.12f) : Vector3.one;
+                if (!isSelected && DeploymentIndicator.Instance != null)
+                {
+                    DeploymentIndicator.Instance.Hide();
+                }
+                return;
+            }
 
             if (DeploymentIndicator.Instance != null)
             {
@@ -265,14 +385,23 @@ namespace ArcaneTowers
                 Ray ray = Camera.main.ScreenPointToRay(eventData.position);
                 Plane groundPlane = new Plane(Vector3.up, Vector3.zero);
 
-                if (groundPlane.Raycast(ray, out float enter) && eventData.position.y > Screen.height * 0.18f)
+                if (groundPlane.Raycast(ray, out float enter))
                 {
                     Vector3 worldPoint = ray.GetPoint(enter);
                     if (DeckManager.Instance != null && DeckManager.Instance.TryPlayCard(slotIndex, worldPoint))
                     {
                         Deselect();
+                        return;
                     }
                 }
+            }
+
+            transform.localScale = isSelected ? (Vector3.one * 1.12f) : Vector3.one;
+            if (isSelected && currentCard != null && DeploymentIndicator.Instance != null)
+            {
+                bool showZones = currentCard.cardType == CardType.Unit;
+                bool allowPocket = showZones && (currentCard.unitData == null || !currentCard.unitData.isBuilding);
+                DeploymentIndicator.Instance.ShowTerritoryOnly(showZones, allowPocket);
             }
         }
     }

@@ -93,15 +93,15 @@ namespace ArcaneTowers
 
                 if (leftPrincessTower != null && leftPrincessTower.TryGetComponent<Health>(out var lh))
                 {
-                    lh.OnDeath += _ => ActivateTower();
+                    lh.OnDeath += OnLinkedPrincessDeath;
                 }
                 if (rightPrincessTower != null && rightPrincessTower.TryGetComponent<Health>(out var rh))
                 {
-                    rh.OnDeath += _ => ActivateTower();
+                    rh.OnDeath += OnLinkedPrincessDeath;
                 }
                 if (myHealth != null)
                 {
-                    myHealth.OnDamaged += _ => ActivateTower();
+                    myHealth.OnDamaged += OnKingDamaged;
                 }
             }
             else
@@ -109,6 +109,26 @@ namespace ArcaneTowers
                 IsActive = true;
             }
         }
+
+        private void OnDestroy()
+        {
+            if (myHealth != null)
+            {
+                myHealth.OnDeath -= HandleTowerDeath;
+                myHealth.OnDamaged -= OnKingDamaged;
+            }
+            if (leftPrincessTower != null && leftPrincessTower.TryGetComponent<Health>(out var lh))
+            {
+                lh.OnDeath -= OnLinkedPrincessDeath;
+            }
+            if (rightPrincessTower != null && rightPrincessTower.TryGetComponent<Health>(out var rh))
+            {
+                rh.OnDeath -= OnLinkedPrincessDeath;
+            }
+        }
+
+        private void OnLinkedPrincessDeath(Health h) => ActivateTower();
+        private void OnKingDamaged(float dmg) => ActivateTower();
 
         // Налаштування текстур вежі, анімації захисників даху та їхньої зброї
         private void UpgradeTowerAndDefenderVisuals()
@@ -486,6 +506,9 @@ namespace ArcaneTowers
 
         public void ActivateTower()
         {
+            if (IsDestroyed) return;
+            if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return;
+
             if (!IsActive)
             {
                 IsActive = true;
@@ -557,6 +580,7 @@ namespace ArcaneTowers
 
             AnimateDefenderAndWeapons();
 
+            if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return;
             if (!IsActive) return;
 
             attackTimer += Time.deltaTime;
@@ -688,7 +712,12 @@ namespace ArcaneTowers
 
                 Health candidate = col.GetComponentInParent<Health>();
                 if (candidate == null || candidate.IsDead || !candidate.gameObject.activeInHierarchy) continue;
-                if (candidate.team == team || col.CompareTag(gameObject.tag) || col.transform.root.CompareTag(gameObject.tag)) continue;
+                if (candidate.team == team) continue;
+                if (!gameObject.CompareTag("Untagged") &&
+                    (col.CompareTag(gameObject.tag) || col.transform.root.CompareTag(gameObject.tag)))
+                {
+                    continue;
+                }
 
                 float dist = GetFlatDistance(transform.position, candidate.transform.position);
                 if (dist <= attackRange && dist < minDistance)

@@ -43,6 +43,8 @@ namespace ArcaneTowers
 
         private void ApplyEffect(Vector3 center)
         {
+            if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return;
+
             int count = Physics.OverlapSphereNonAlloc(center, radius, hitBuffer);
             HashSet<Health> processed = new HashSet<Health>();
 

@@ -1,5 +1,12 @@
 namespace ArcaneTowers
 {
+    public enum AppEnvironmentMode
+    {
+        Production,
+        Development,
+        Testing
+    }
+
     public enum Team
     {
         Player,

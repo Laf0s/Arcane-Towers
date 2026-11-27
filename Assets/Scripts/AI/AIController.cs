@@ -30,7 +30,6 @@ namespace ArcaneTowers
         public IReadOnlyList<CardData> AIDeck => aiDeck;
         public float CurrentEnergy => currentEnergy;
         public float MaxEnergy => maxEnergy;
-        public ManaSystem EnergySystem { get; private set; }
 
         private readonly List<CardData> handCards = new List<CardData>();
         private readonly Queue<CardData> deckQueue = new Queue<CardData>();
@@ -38,11 +37,6 @@ namespace ArcaneTowers
 
         private Tower playerLeft;
         private Tower playerRight;
-
-        private void Awake()
-        {
-            EnergySystem = GetComponent<ManaSystem>();
-        }
 
         private void Start()
         {
@@ -63,9 +57,17 @@ namespace ArcaneTowers
                 if (loaded != null && loaded.Length > 0) aiDeck = new List<CardData>(loaded);
             }
 
-            if (aiDeck == null || aiDeck.Count < 4) return;
+            handCards.Clear();
+            deckQueue.Clear();
+            if (aiDeck == null || aiDeck.Count == 0) return;
 
-            List<CardData> shuffled = new List<CardData>(aiDeck);
+            List<CardData> shuffled = new List<CardData>();
+            for (int i = 0; i < aiDeck.Count; i++)
+            {
+                if (aiDeck[i] != null) shuffled.Add(aiDeck[i]);
+            }
+            if (shuffled.Count == 0) return;
+
             for (int i = 0; i < shuffled.Count; i++)
             {
                 int r = Random.Range(i, shuffled.Count);
@@ -74,14 +76,11 @@ namespace ArcaneTowers
                 shuffled[r] = tmp;
             }
 
-            handCards.Clear();
-            deckQueue.Clear();
-
-            for (int i = 0; i < Mathf.Min(4, shuffled.Count); i++)
+            for (int i = 0; i < Mathf.Min(DeckManager.HAND_SIZE, shuffled.Count); i++)
             {
                 handCards.Add(shuffled[i]);
             }
-            for (int i = 4; i < shuffled.Count; i++)
+            for (int i = DeckManager.HAND_SIZE; i < shuffled.Count; i++)
             {
                 deckQueue.Enqueue(shuffled[i]);
             }
@@ -140,11 +139,17 @@ namespace ArcaneTowers
 
             int leftThreats = CountPlayerUnitsNear(new Vector3(-4.8f, 0, 8.6f), towerThreatRadius);
             int rightThreats = CountPlayerUnitsNear(new Vector3(4.8f, 0, 8.6f), towerThreatRadius);
+            int kingThreats = CountPlayerUnitsNear(new Vector3(0f, 0, 12.2f), towerThreatRadius);
 
             // Застосування вогняної кулі проти скупчення ворогів
             int fireballIndex = FindHandCardIndex(CardType.Spell, SpellType.Damage);
             if (fireballIndex != -1 && CanAfford(handCards[fireballIndex]))
             {
+                if (kingThreats >= 2)
+                {
+                    PlayAICard(fireballIndex, FindClusterCenter(new Vector3(0f, 0, 12.2f), towerThreatRadius), LaneType.Left);
+                    return;
+                }
                 if (leftThreats >= 2)
                 {
                     PlayAICard(fireballIndex, FindClusterCenter(new Vector3(-4.8f, 0, 8.6f), towerThreatRadius), LaneType.Left);
@@ -158,7 +163,7 @@ namespace ArcaneTowers
             }
 
             // Захист башти під загрозою
-            if (leftThreats > 0 || rightThreats > 0)
+            if (leftThreats > 0 || rightThreats > 0 || kingThreats > 0)
             {
                 LaneType defLane = (leftThreats >= rightThreats) ? LaneType.Left : LaneType.Right;
                 int defCardIndex = ChooseBestDefenseCard();
@@ -198,24 +203,44 @@ namespace ArcaneTowers
             return card != null && currentEnergy >= card.manaCost;
         }
 
+        private bool HasActiveEnemyDefensiveBuilding()
+        {
+            Unit[] units = FindObjectsByType<Unit>();
+            for (int i = 0; i < units.Length; i++)
+            {
+                Unit u = units[i];
+                if (u != null && u.team == Team.Enemy && u.Health != null && !u.Health.IsDead && u.Health.isBuilding)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private int ChooseBestDefenseCard()
         {
+            bool buildingAlreadyActive = HasActiveEnemyDefensiveBuilding();
+
             for (int i = 0; i < handCards.Count; i++)
             {
                 var c = handCards[i];
-                if (c != null && c.cardType == CardType.Unit && c.unitData != null && c.unitData.isRanged && CanAfford(c))
-                    return i;
+                if (c == null || c.cardType != CardType.Unit || c.unitData == null || !CanAfford(c)) continue;
+                if (c.unitData.isBuilding && buildingAlreadyActive) continue;
+                if (c.unitData.isRanged) return i;
             }
             for (int i = 0; i < handCards.Count; i++)
             {
                 var c = handCards[i];
-                if (c != null && c.cardType == CardType.Unit && c.unitData != null && c.unitData.targetType != UnitTargetType.BuildingsOnly && CanAfford(c))
-                    return i;
+                if (c == null || c.cardType != CardType.Unit || c.unitData == null || !CanAfford(c)) continue;
+                if (c.unitData.isBuilding && buildingAlreadyActive) continue;
+                if (c.unitData.targetType != UnitTargetType.BuildingsOnly) return i;
             }
             for (int i = 0; i < handCards.Count; i++)
             {
-                if (handCards[i] != null && handCards[i].cardType == CardType.Unit && CanAfford(handCards[i]))
-                    return i;
+                var c = handCards[i];
+                if (c == null || c.cardType != CardType.Unit || !CanAfford(c)) continue;
+                if (c.unitData != null && c.unitData.isBuilding && buildingAlreadyActive) continue;
+                return i;
             }
             return -1;
         }
@@ -266,9 +291,14 @@ namespace ArcaneTowers
 
         private void PlayAICard(int handIndex, Vector3 targetPos, LaneType lane)
         {
+            if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return;
             if (handIndex < 0 || handIndex >= handCards.Count) return;
+
             CardData card = handCards[handIndex];
             if (card == null || currentEnergy < card.manaCost) return;
+
+            if (card.cardType == CardType.Unit && card.enemyUnitPrefab == null && card.unitPrefab == null) return;
+            if (card.cardType == CardType.Spell && card.spellVfxPrefab == null) return;
 
             currentEnergy -= card.manaCost;
 
@@ -280,6 +310,10 @@ namespace ArcaneTowers
                 CardData newCard = deckQueue.Dequeue();
                 deckQueue.Enqueue(card);
                 handCards[handIndex] = newCard;
+            }
+            else
+            {
+                handCards[handIndex] = card;
             }
         }
 
@@ -293,13 +327,14 @@ namespace ArcaneTowers
                 worldPos = new Vector3((lane == LaneType.Left) ? -1.6f : 1.6f, 0f, 5.6f);
             }
 
+            bool isFlying = card.unitData != null && card.unitData.movementType == UnitMovementType.Flying;
             WaypointPath path = (lane == LaneType.Left) ? enemyLeftPath : enemyRightPath;
             int count = Mathf.Max(1, card.spawnCount);
             for (int i = 0; i < count; i++)
             {
                 float xOffset = (count > 1) ? ((i - (count - 1) * 0.5f) * 1.15f) : 0f;
                 Vector3 spawnPos = new Vector3(Mathf.Clamp(worldPos.x + xOffset, -7.5f, 7.5f), 0f, worldPos.z);
-                spawnPos = DeckManager.PushOutOfObstacles(spawnPos);
+                spawnPos = DeckManager.PushOutOfObstacles(spawnPos, isFlying);
 
                 GameObject unitObj = Instantiate(prefabToUse, spawnPos, Quaternion.Euler(0, 180f, 0));
                 unitObj.tag = "Enemy";
@@ -342,36 +377,34 @@ namespace ArcaneTowers
         private int CountPlayerUnitsNear(Vector3 center, float radius)
         {
             Collider[] hits = Physics.OverlapSphere(center, radius);
-            int count = 0;
+            HashSet<Health> counted = new HashSet<Health>();
             foreach (var h in hits)
             {
-                if (h.CompareTag("Player") || (h.transform.root != null && h.transform.root.CompareTag("Player")))
+                if (h == null) continue;
+                var health = h.GetComponentInParent<Health>();
+                if (health != null && health.team == Team.Player && !health.isBuilding && !health.IsDead)
                 {
-                    var health = h.GetComponentInParent<Health>();
-                    if (health != null && !health.isBuilding && !health.IsDead) count++;
+                    counted.Add(health);
                 }
             }
-            return count;
+            return counted.Count;
         }
 
         private Vector3 FindClusterCenter(Vector3 center, float radius)
         {
             Collider[] hits = Physics.OverlapSphere(center, radius);
+            HashSet<Health> counted = new HashSet<Health>();
             Vector3 sum = Vector3.zero;
-            int count = 0;
             foreach (var h in hits)
             {
-                if (h.CompareTag("Player") || (h.transform.root != null && h.transform.root.CompareTag("Player")))
+                if (h == null) continue;
+                var health = h.GetComponentInParent<Health>();
+                if (health != null && health.team == Team.Player && !health.isBuilding && !health.IsDead && counted.Add(health))
                 {
-                    var health = h.GetComponentInParent<Health>();
-                    if (health != null && !health.isBuilding && !health.IsDead)
-                    {
-                        sum += health.transform.position;
-                        count++;
-                    }
+                    sum += health.transform.position;
                 }
             }
-            return (count > 0) ? (sum / count) : center;
+            return (counted.Count > 0) ? (sum / counted.Count) : center;
         }
 
         private bool FindWoundedAllyCluster(out Vector3 target)
@@ -380,7 +413,6 @@ namespace ArcaneTowers
             Unit[] units = FindObjectsByType<Unit>();
             foreach (var u in units)
             {
-                // Лікуємо лише поранені війська, а не споруди
                 if (u != null && u.team == Team.Enemy && u.Health != null && !u.Health.IsDead &&
                     !u.Health.isBuilding && (u.data == null || !u.data.isBuilding))
                 {

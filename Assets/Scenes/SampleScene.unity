@@ -15798,6 +15798,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7de2b0e81e193eede9c6a6922bb67ce5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ArcaneTowers.GameManager
+  environmentMode: 0
+  gameConfig: {fileID: 11400000, guid: 2f16c9918b880ff69a2ad54198998c14, type: 2}
   matchDuration: 240
   doubleEnergyThreshold: 60
   playerKingTower: {fileID: 1404762619}
@@ -15806,8 +15808,8 @@ MonoBehaviour:
   enemyKingTower: {fileID: 361175975}
   enemyLeftTower: {fileID: 986894120}
   enemyRightTower: {fileID: 1674655870}
-  currentState: 1
-  timeRemaining: 0
+  currentState: 0
+  timeRemaining: 240
 --- !u!1 &600034778
 GameObject:
   m_ObjectHideFlags: 0

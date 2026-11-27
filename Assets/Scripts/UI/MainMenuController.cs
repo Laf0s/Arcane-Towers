@@ -12,8 +12,11 @@ namespace ArcaneTowers
         public static MainMenuController Instance { get; private set; }
 
         private static int selectedDifficulty = 1;
+        private static bool hasCustomDifficultySelection = false;
         private static bool musicMuted = false;
         private static bool sfxMuted = false;
+        private float baseMusicVolume = 0.52f;
+        private float baseSfxVolume = 0.85f;
 
         private static readonly string[] BaseDiffLabels = { "ЗВИЧАЙНИЙ", "ТАКТИЧНИЙ", "МАЙСТЕР" };
 
@@ -82,10 +85,21 @@ namespace ArcaneTowers
 
         private void Start()
         {
+            if (AudioManager.Instance != null)
+            {
+                if (AudioManager.Instance.musicVolume > 0.01f) baseMusicVolume = AudioManager.Instance.musicVolume;
+                if (AudioManager.Instance.sfxVolume > 0.01f) baseSfxVolume = AudioManager.Instance.sfxVolume;
+            }
+
             ApplyAudioMuteState();
-            ApplyDifficultyToAI();
+            if (hasCustomDifficultySelection) ApplyDifficultyToAI();
             RefreshDifficultyVisuals();
             RefreshThemeButtonLabels();
+
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.OnBattleEnded += ClosePauseOnBattleEnd;
+            }
 
             bool battleAlreadyRunning = GameManager.Instance != null && GameManager.Instance.IsBattleActive;
             if (battleAlreadyRunning)
@@ -258,6 +272,8 @@ namespace ArcaneTowers
                 AudioManager.Instance.PlaySound("ui_click");
             }
 
+            splashGroup.interactable = false;
+            splashGroup.blocksRaycasts = false;
             ShowMainMenuImmediate();
             float fadeDur = 0.45f;
             float ft = 0f;
@@ -301,6 +317,7 @@ namespace ArcaneTowers
         private void OnStartBattleClicked()
         {
             if (isTransitioningToBattle) return;
+            if (deckModalObj != null) deckModalObj.SetActive(false);
             if (AudioManager.Instance != null) AudioManager.Instance.PlaySound("spawn");
             StartCoroutine(TransitionCameraAndStartBattleRoutine());
         }
@@ -347,19 +364,45 @@ namespace ArcaneTowers
             mainMenuGroup.gameObject.SetActive(false);
             isTransitioningToBattle = false;
 
-            ApplyDifficultyToAI();
+            if (hasCustomDifficultySelection) ApplyDifficultyToAI();
             if (GameManager.Instance != null)
             {
                 GameManager.Instance.StartMatch();
             }
         }
 
+        private void OnDestroy()
+        {
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.OnBattleEnded -= ClosePauseOnBattleEnd;
+            }
+        }
+
+        private void ClosePauseOnBattleEnd()
+        {
+            if (isPaused)
+            {
+                isPaused = false;
+                if (pauseModalObj != null) pauseModalObj.SetActive(false);
+                Time.timeScale = 1f;
+            }
+        }
+
         public void TogglePauseMenu()
         {
             if (pauseModalObj == null) return;
+            if (!isPaused && (GameManager.Instance == null || !GameManager.Instance.IsBattleActive)) return;
+
             isPaused = !isPaused;
             pauseModalObj.SetActive(isPaused);
             Time.timeScale = isPaused ? 0f : 1f;
+
+            if (isPaused && BattleHUD.Instance != null)
+            {
+                BattleHUD.Instance.CancelAllCardInteractions();
+            }
+
             RefreshAudioButtonLabels();
             RefreshThemeButtonLabels();
 
@@ -372,6 +415,7 @@ namespace ArcaneTowers
         private void SelectDifficulty(int index)
         {
             selectedDifficulty = Mathf.Clamp(index, 0, 2);
+            hasCustomDifficultySelection = true;
             ApplyDifficultyToAI();
             RefreshDifficultyVisuals();
             if (AudioManager.Instance != null) AudioManager.Instance.PlaySound("ui_click");
@@ -448,8 +492,8 @@ namespace ArcaneTowers
         private void ApplyAudioMuteState()
         {
             if (AudioManager.Instance == null) return;
-            AudioManager.Instance.musicVolume = musicMuted ? 0f : 0.52f;
-            AudioManager.Instance.sfxVolume = sfxMuted ? 0f : 0.85f;
+            AudioManager.Instance.musicVolume = musicMuted ? 0f : baseMusicVolume;
+            AudioManager.Instance.sfxVolume = sfxMuted ? 0f : baseSfxVolume;
 
             AudioSource[] sources = AudioManager.Instance.GetComponents<AudioSource>();
             if (sources != null)
@@ -457,7 +501,7 @@ namespace ArcaneTowers
                 foreach (var s in sources)
                 {
                     if (s == null) continue;
-                    s.volume = s.loop ? (musicMuted ? 0f : 0.52f) : (sfxMuted ? 0f : 0.85f);
+                    s.volume = s.loop ? (musicMuted ? 0f : baseMusicVolume) : (sfxMuted ? 0f : baseSfxVolume);
                 }
             }
         }
@@ -687,6 +731,7 @@ namespace ArcaneTowers
                 new Vector2(0f, -98f), new Vector2(632f, 72f),
                 new Color(0.15f, 0.44f, 0.84f, 1f), 23, () =>
                 {
+                    if (isTransitioningToBattle) return;
                     if (AudioManager.Instance != null) AudioManager.Instance.PlaySound("ui_click");
                     if (deckModalObj != null) deckModalObj.SetActive(true);
                 });
@@ -710,6 +755,7 @@ namespace ArcaneTowers
                 new Vector2(-162f, -366f), new Vector2(306f, 60f),
                 new Color(0.18f, 0.32f, 0.52f, 1f), 20, () =>
                 {
+                    if (isTransitioningToBattle) return;
                     if (AudioManager.Instance != null) AudioManager.Instance.PlaySound("ui_click");
                     StopAllCoroutines();
                     StartCoroutine(PlaySplashThenMenuRoutine());

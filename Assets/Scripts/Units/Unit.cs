@@ -45,6 +45,7 @@ namespace ArcaneTowers
             if (Health != null)
             {
                 Health.Initialize(maxHp, team, building: isBld, flying: isFlying);
+                Health.OnDeath -= OnBuildingUnitDestroyed;
                 if (isBld) Health.OnDeath += OnBuildingUnitDestroyed;
             }
 
@@ -64,9 +65,19 @@ namespace ArcaneTowers
 
         private void Update()
         {
+            if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return;
+
             if (decayRatePerSec > 0f && Health != null && !Health.IsDead)
             {
                 Health.DecayHealth(decayRatePerSec * Time.deltaTime);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (Health != null)
+            {
+                Health.OnDeath -= OnBuildingUnitDestroyed;
             }
         }
 

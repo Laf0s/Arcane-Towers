@@ -145,6 +145,12 @@ namespace ArcaneTowers
 
         private void Hit()
         {
+            if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive)
+            {
+                Destroy(gameObject);
+                return;
+            }
+
             if (hitVfxPrefab != null)
             {
                 GameObject vfx = Instantiate(hitVfxPrefab, transform.position, Quaternion.identity);

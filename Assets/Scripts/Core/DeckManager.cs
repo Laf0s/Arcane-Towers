@@ -45,29 +45,44 @@ namespace ArcaneTowers
 
         public void InitializeDeck()
         {
-            if (allCards == null || allCards.Count == 0) return;
-
-            // Перемішування стартової колоди
-            List<CardData> shuffled = new List<CardData>(allCards);
-            for (int i = 0; i < shuffled.Count; i++)
-            {
-                int r = UnityEngine.Random.Range(i, shuffled.Count);
-                var temp = shuffled[i];
-                shuffled[i] = shuffled[r];
-                shuffled[r] = temp;
-            }
-
             currentHand.Clear();
             cardQueue.Clear();
 
-            for (int i = 0; i < Mathf.Min(HAND_SIZE, shuffled.Count); i++)
+            if (allCards == null || allCards.Count == 0)
             {
-                currentHand.Add(shuffled[i]);
+                OnDeckInitialized?.Invoke();
+                return;
             }
 
-            for (int i = HAND_SIZE; i < shuffled.Count; i++)
+            List<CardData> validCards = new List<CardData>();
+            for (int i = 0; i < allCards.Count; i++)
             {
-                cardQueue.Enqueue(shuffled[i]);
+                if (allCards[i] != null) validCards.Add(allCards[i]);
+            }
+
+            if (validCards.Count == 0)
+            {
+                OnDeckInitialized?.Invoke();
+                return;
+            }
+
+            // Перемішування стартової колоди
+            for (int i = 0; i < validCards.Count; i++)
+            {
+                int r = UnityEngine.Random.Range(i, validCards.Count);
+                var temp = validCards[i];
+                validCards[i] = validCards[r];
+                validCards[r] = temp;
+            }
+
+            for (int i = 0; i < Mathf.Min(HAND_SIZE, validCards.Count); i++)
+            {
+                currentHand.Add(validCards[i]);
+            }
+
+            for (int i = HAND_SIZE; i < validCards.Count; i++)
+            {
+                cardQueue.Enqueue(validCards[i]);
             }
 
             OnDeckInitialized?.Invoke();
@@ -76,6 +91,10 @@ namespace ArcaneTowers
         public bool CanDeployAt(CardData card, Vector3 worldPos)
         {
             if (card == null) return false;
+            if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return false;
+
+            if (card.cardType == CardType.Unit && card.unitPrefab == null) return false;
+            if (card.cardType == CardType.Spell && card.spellVfxPrefab == null) return false;
 
             // Межі ігрового поля
             if (Mathf.Abs(worldPos.x) > 7.9f || Mathf.Abs(worldPos.z) > 14.0f)
@@ -110,13 +129,13 @@ namespace ArcaneTowers
                 if (!onLeftBridge && !onRightBridge) return false;
             }
 
-            if (worldPos.z <= -1.85f || (isFlyingUnit && worldPos.z <= 0.0f))
+            if (worldPos.z <= 0.0f)
             {
                 return true;
             }
 
             // Розширення зони висадки після знищення бічної вежі ворога
-            if (GameManager.Instance != null && worldPos.z >= 1.85f && worldPos.z <= 5.5f)
+            if (GameManager.Instance != null && worldPos.z > 0.0f && worldPos.z <= 5.5f)
             {
                 if (worldPos.x <= 0.25f && GameManager.Instance.IsEnemyLeftTowerDestroyed) return true;
                 if (worldPos.x >= -0.25f && GameManager.Instance.IsEnemyRightTowerDestroyed) return true;
@@ -157,9 +176,10 @@ namespace ArcaneTowers
             return false;
         }
 
-        public static Vector3 PushOutOfObstacles(Vector3 pos)
+        public static Vector3 PushOutOfObstacles(Vector3 pos, bool isFlying = false)
         {
             Vector2 pt = new Vector2(pos.x, pos.z);
+
             Tower[] towers = FindObjectsByType<Tower>();
             foreach (var t in towers)
             {
@@ -176,12 +196,45 @@ namespace ArcaneTowers
                     pt = tPos + dir * minR;
                 }
             }
-            return new Vector3(Mathf.Clamp(pt.x, -7.5f, 7.5f), pos.y, Mathf.Clamp(pt.y, -13.8f, 13.8f));
+
+            Unit[] units = FindObjectsByType<Unit>();
+            foreach (var u in units)
+            {
+                if (u == null || !u.gameObject.activeInHierarchy || u.Health == null || u.Health.IsDead) continue;
+                if (!u.Health.isBuilding) continue;
+
+                const float bldMinR = 1.45f;
+                Vector2 uPos = new Vector2(u.transform.position.x, u.transform.position.z);
+                Vector2 diff = pt - uPos;
+                float dist = diff.magnitude;
+                if (dist < bldMinR)
+                {
+                    Vector2 dir = (dist > 0.01f) ? (diff / dist) : Vector2.right;
+                    pt = uPos + dir * bldMinR;
+                }
+            }
+
+            pt.x = Mathf.Clamp(pt.x, -7.5f, 7.5f);
+            pt.y = Mathf.Clamp(pt.y, -13.8f, 13.8f);
+
+            if (!isFlying && Mathf.Abs(pt.y) < 1.85f)
+            {
+                bool onBridge = Mathf.Abs(pt.x - (-4.8f)) <= 0.82f || Mathf.Abs(pt.x - 4.8f) <= 0.82f;
+                if (!onBridge)
+                {
+                    pt.y = (pos.z >= 0f) ? 1.92f : -1.92f;
+                }
+            }
+
+            return new Vector3(pt.x, pos.y, pt.y);
         }
 
         public bool TryPlayCard(int handIndex, Vector3 targetWorldPos)
         {
+            if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return false;
+            if (Time.timeScale <= 0.01f) return false;
             if (handIndex < 0 || handIndex >= currentHand.Count) return false;
+
             CardData card = currentHand[handIndex];
             if (card == null || !CanDeployAt(card, targetWorldPos)) return false;
 
@@ -193,11 +246,19 @@ namespace ArcaneTowers
             if (card.cardType == CardType.Unit) SpawnUnit(card, targetWorldPos);
             else if (card.cardType == CardType.Spell) CastSpell(card, targetWorldPos);
 
-            // Ротація карти в чергу
+            // Ротація карти (з безпечною підтримкою колоди з 4 або менше карт)
             CardData playedCard = currentHand[handIndex];
-            CardData newCard = cardQueue.Dequeue();
+            CardData newCard;
+            if (cardQueue.Count > 0)
+            {
+                newCard = cardQueue.Dequeue();
+                cardQueue.Enqueue(playedCard);
+            }
+            else
+            {
+                newCard = playedCard;
+            }
             currentHand[handIndex] = newCard;
-            cardQueue.Enqueue(playedCard);
 
             OnHandCardReplaced?.Invoke(handIndex, newCard, NextCard);
             return true;
@@ -210,12 +271,13 @@ namespace ArcaneTowers
             LaneType lane = (worldPos.x < 0) ? LaneType.Left : LaneType.Right;
             WaypointPath path = (lane == LaneType.Left) ? playerLeftPath : playerRightPath;
 
+            bool isFlying = card.unitData != null && card.unitData.movementType == UnitMovementType.Flying;
             int count = Mathf.Max(1, card.spawnCount);
             for (int i = 0; i < count; i++)
             {
                 float xOffset = (count > 1) ? ((i - (count - 1) * 0.5f) * 1.15f) : 0f;
                 Vector3 spawnPos = new Vector3(Mathf.Clamp(worldPos.x + xOffset, -7.5f, 7.5f), 0f, worldPos.z);
-                spawnPos = PushOutOfObstacles(spawnPos);
+                spawnPos = PushOutOfObstacles(spawnPos, isFlying);
 
                 GameObject unitObj = Instantiate(card.unitPrefab, spawnPos, Quaternion.identity);
                 unitObj.tag = "Player";
@@ -257,7 +319,7 @@ namespace ArcaneTowers
 
         public void SetCards(List<CardData> cards)
         {
-            allCards = new List<CardData>(cards);
+            allCards = (cards != null) ? new List<CardData>(cards) : new List<CardData>();
             InitializeDeck();
         }
     }

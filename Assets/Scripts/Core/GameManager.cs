@@ -8,6 +8,10 @@ namespace ArcaneTowers
     {
         public static GameManager Instance { get; private set; }
 
+        [Header("Режим середовища (Production / Development / Testing)")]
+        [SerializeField] private AppEnvironmentMode environmentMode = AppEnvironmentMode.Production;
+        [SerializeField] private GameConfig gameConfig;
+
         [Header("Тривалість матчу")]
         [Range(60f, 600f)]
         [SerializeField] private float matchDuration = 240f;
@@ -30,6 +34,15 @@ namespace ArcaneTowers
 
         private static bool skipMenuOnReload = false;
         private static bool skipSplashOnMenuReturn = false;
+        private bool hasRuntimeModeOverride = false;
+
+        public AppEnvironmentMode EnvironmentMode => hasRuntimeModeOverride
+            ? environmentMode
+            : (environmentMode != AppEnvironmentMode.Production
+                ? environmentMode
+                : (gameConfig != null ? gameConfig.environmentMode : AppEnvironmentMode.Production));
+
+        public bool IsTestModeEnabled => EnvironmentMode == AppEnvironmentMode.Development || EnvironmentMode == AppEnvironmentMode.Testing;
 
         public GameState CurrentState => currentState;
         public float TimeRemaining => timeRemaining;
@@ -46,6 +59,7 @@ namespace ArcaneTowers
         public event Action OnMatchStarted;
         public event Action<float> OnTimerUpdated;
         public event Action OnDoubleEnergyStarted;
+        public event Action OnBattleEnded;
         public event Action<GameResult, string> OnGameOver;
         public event Action<int, int> OnCrownsChanged;
 
@@ -55,6 +69,12 @@ namespace ArcaneTowers
 
         public int PlayerCrowns => enemyTowersDestroyedCount;
         public int EnemyCrowns => playerTowersDestroyedCount;
+
+        public void SetEnvironmentMode(AppEnvironmentMode mode)
+        {
+            hasRuntimeModeOverride = true;
+            environmentMode = mode;
+        }
 
         public static bool ConsumeSkipSplashFlag()
         {
@@ -72,7 +92,14 @@ namespace ArcaneTowers
             }
             Instance = this;
             Time.timeScale = 1.0f;
+            matchDuration = Mathf.Max(15f, matchDuration);
             timeRemaining = matchDuration;
+
+            if (gameConfig == null)
+            {
+                var configs = Resources.FindObjectsOfTypeAll<GameConfig>();
+                if (configs != null && configs.Length > 0) gameConfig = configs[0];
+            }
 
             if (skipMenuOnReload)
             {
@@ -175,57 +202,68 @@ namespace ArcaneTowers
         {
             if (playerKingTower != null && playerKingTower.TryGetComponent<Health>(out var pkHealth))
             {
-                pkHealth.OnDeath += _ =>
-                {
-                    playerTowersDestroyedCount = 3;
-                    OnCrownsChanged?.Invoke(PlayerCrowns, EnemyCrowns);
-                    EndGame(GameResult.Defeat, "Головну фортецю гравця знищено!");
-                };
+                pkHealth.OnDeath += OnPlayerKingDeath;
             }
-
             if (enemyKingTower != null && enemyKingTower.TryGetComponent<Health>(out var ekHealth))
             {
-                ekHealth.OnDeath += _ =>
-                {
-                    enemyTowersDestroyedCount = 3;
-                    OnCrownsChanged?.Invoke(PlayerCrowns, EnemyCrowns);
-                    EndGame(GameResult.Victory, "Головну фортецю противника знищено!");
-                };
+                ekHealth.OnDeath += OnEnemyKingDeath;
             }
-
             if (playerLeftTower != null && playerLeftTower.TryGetComponent<Health>(out var plHealth))
             {
-                plHealth.OnDeath += _ =>
-                {
-                    playerTowersDestroyedCount++;
-                    OnCrownsChanged?.Invoke(PlayerCrowns, EnemyCrowns);
-                };
+                plHealth.OnDeath += OnPlayerPrincessDeath;
             }
             if (playerRightTower != null && playerRightTower.TryGetComponent<Health>(out var prHealth))
             {
-                prHealth.OnDeath += _ =>
-                {
-                    playerTowersDestroyedCount++;
-                    OnCrownsChanged?.Invoke(PlayerCrowns, EnemyCrowns);
-                };
+                prHealth.OnDeath += OnPlayerPrincessDeath;
             }
-
             if (enemyLeftTower != null && enemyLeftTower.TryGetComponent<Health>(out var elHealth))
             {
-                elHealth.OnDeath += _ =>
-                {
-                    enemyTowersDestroyedCount++;
-                    OnCrownsChanged?.Invoke(PlayerCrowns, EnemyCrowns);
-                };
+                elHealth.OnDeath += OnEnemyPrincessDeath;
             }
             if (enemyRightTower != null && enemyRightTower.TryGetComponent<Health>(out var erHealth))
             {
-                erHealth.OnDeath += _ =>
-                {
-                    enemyTowersDestroyedCount++;
-                    OnCrownsChanged?.Invoke(PlayerCrowns, EnemyCrowns);
-                };
+                erHealth.OnDeath += OnEnemyPrincessDeath;
             }
+        }
+
+        private void OnDestroy()
+        {
+            if (playerKingTower != null && playerKingTower.TryGetComponent<Health>(out var pkHealth)) pkHealth.OnDeath -= OnPlayerKingDeath;
+            if (enemyKingTower != null && enemyKingTower.TryGetComponent<Health>(out var ekHealth)) ekHealth.OnDeath -= OnEnemyKingDeath;
+            if (playerLeftTower != null && playerLeftTower.TryGetComponent<Health>(out var plHealth)) plHealth.OnDeath -= OnPlayerPrincessDeath;
+            if (playerRightTower != null && playerRightTower.TryGetComponent<Health>(out var prHealth)) prHealth.OnDeath -= OnPlayerPrincessDeath;
+            if (enemyLeftTower != null && enemyLeftTower.TryGetComponent<Health>(out var elHealth)) elHealth.OnDeath -= OnEnemyPrincessDeath;
+            if (enemyRightTower != null && enemyRightTower.TryGetComponent<Health>(out var erHealth)) erHealth.OnDeath -= OnEnemyPrincessDeath;
+        }
+
+        private void OnPlayerKingDeath(Health h)
+        {
+            if (!IsBattleActive) return;
+            playerTowersDestroyedCount = 3;
+            OnCrownsChanged?.Invoke(PlayerCrowns, EnemyCrowns);
+            EndGame(GameResult.Defeat, "Головну фортецю гравця знищено!");
+        }
+
+        private void OnEnemyKingDeath(Health h)
+        {
+            if (!IsBattleActive) return;
+            enemyTowersDestroyedCount = 3;
+            OnCrownsChanged?.Invoke(PlayerCrowns, EnemyCrowns);
+            EndGame(GameResult.Victory, "Головну фортецю противника знищено!");
+        }
+
+        private void OnPlayerPrincessDeath(Health h)
+        {
+            if (!IsBattleActive) return;
+            playerTowersDestroyedCount = Mathf.Min(3, playerTowersDestroyedCount + 1);
+            OnCrownsChanged?.Invoke(PlayerCrowns, EnemyCrowns);
+        }
+
+        private void OnEnemyPrincessDeath(Health h)
+        {
+            if (!IsBattleActive) return;
+            enemyTowersDestroyedCount = Mathf.Min(3, enemyTowersDestroyedCount + 1);
+            OnCrownsChanged?.Invoke(PlayerCrowns, EnemyCrowns);
         }
 
         private void Update()
@@ -242,7 +280,7 @@ namespace ArcaneTowers
             OnTimerUpdated?.Invoke(timeRemaining);
 
             // Перехід у фазу подвійної енергії на останній хвилині
-            if (currentState == GameState.Playing && timeRemaining <= doubleEnergyThreshold)
+            if (currentState == GameState.Playing && timeRemaining > 0f && timeRemaining <= doubleEnergyThreshold)
             {
                 ActivateDoubleEnergy();
             }
@@ -260,12 +298,6 @@ namespace ArcaneTowers
             if (ManaSystem.Instance != null)
             {
                 ManaSystem.Instance.SetDoubleMana(true);
-            }
-
-            var ai = FindAnyObjectByType<AIController>();
-            if (ai != null && ai.EnergySystem != null)
-            {
-                ai.EnergySystem.SetDoubleMana(true);
             }
 
             if (AudioManager.Instance != null)
@@ -289,7 +321,6 @@ namespace ArcaneTowers
                 return;
             }
 
-            // Якщо башт порівну — порівнюємо залишок здоров'я веж
             float playerTotalHp = CalculateTotalTowerHealth(Team.Player);
             float enemyTotalHp = CalculateTotalTowerHealth(Team.Enemy);
 
@@ -325,6 +356,9 @@ namespace ArcaneTowers
         {
             if (currentState == GameState.GameOver) return;
             currentState = GameState.GameOver;
+            Time.timeScale = 1.0f;
+
+            OnBattleEnded?.Invoke();
 
             if (AudioManager.Instance != null)
             {
@@ -338,7 +372,7 @@ namespace ArcaneTowers
 
         private System.Collections.IEnumerator DelayedGameOverModal(GameResult result, string reason, float delay)
         {
-            yield return new WaitForSeconds(delay);
+            yield return new WaitForSecondsRealtime(delay);
             OnGameOver?.Invoke(result, reason);
         }
 

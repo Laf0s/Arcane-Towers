@@ -5,6 +5,9 @@ namespace ArcaneTowers
     [CreateAssetMenu(fileName = "GameConfig", menuName = "Arcane Towers/Game Config")]
     public class GameConfig : ScriptableObject
     {
+        [Header("Режим середовища")]
+        public AppEnvironmentMode environmentMode = AppEnvironmentMode.Production;
+
         [Header("Освітлення та атмосфера")]
         public bool startInEveningMode = true;
         [Range(0.3f, 2.5f)] public float torchBrightnessMultiplier = 1.15f;

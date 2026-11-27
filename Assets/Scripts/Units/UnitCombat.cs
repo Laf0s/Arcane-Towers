@@ -63,6 +63,11 @@ namespace ArcaneTowers
         private void Update()
         {
             if (myHealth != null && myHealth.IsDead) return;
+            if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive)
+            {
+                if (movement != null) movement.Stop();
+                return;
+            }
 
             attackTimer += Time.deltaTime;
             retargetTimer += Time.deltaTime;
@@ -162,7 +167,11 @@ namespace ArcaneTowers
                 Health candidate = col.GetComponentInParent<Health>();
                 if (candidate == null || candidate.IsDead || !candidate.gameObject.activeInHierarchy) continue;
                 if (myHealth != null && candidate.team == myHealth.team) continue;
-                if (col.CompareTag(gameObject.tag) || col.transform.root.CompareTag(gameObject.tag)) continue;
+                if (!gameObject.CompareTag("Untagged") &&
+                    (col.CompareTag(gameObject.tag) || col.transform.root.CompareTag(gameObject.tag)))
+                {
+                    continue;
+                }
 
                 if (targetType == UnitTargetType.BuildingsOnly && !candidate.isBuilding) continue;
                 if (targetType == UnitTargetType.GroundOnly && candidate.isFlying) continue;

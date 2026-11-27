@@ -103,6 +103,7 @@ namespace ArcaneTowers
 
         private void Update()
         {
+            if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return;
             if (!isMoving || moveSpeed <= 0.01f) return;
 
             Vector3 rawGoal = isChasing ? chaseTargetPosition : GetTargetTowerPosition((lane == LaneType.Left) ? LeftBridgeX : RightBridgeX);
@@ -113,6 +114,7 @@ namespace ArcaneTowers
 
         private void LateUpdate()
         {
+            if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return;
             if (moveSpeed <= 0.01f) return;
             if (myHealth != null && myHealth.IsDead) return;
 

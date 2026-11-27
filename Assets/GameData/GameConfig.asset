@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5296672c3379bc10988406cb0376d2cd, type: 3}
   m_Name: GameConfig
   m_EditorClassIdentifier: Assembly-CSharp::ArcaneTowers.GameConfig
+  environmentMode: 0
   kingTowerModel: {fileID: 148618, guid: 092595d39c7f3fe40bc19e13323f824d, type: 3}
   princessTowerModel: {fileID: 147310, guid: b1ad8ef6890687249a641abef8e26baf, type: 3}
   bridgeModel: {fileID: 189614, guid: a0cb2c321fdf00a4ba429209e735b448, type: 3}

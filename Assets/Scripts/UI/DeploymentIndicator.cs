@@ -160,7 +160,16 @@ namespace ArcaneTowers
             return mesh;
         }
 
-        public void Show(Vector3 worldPos, float radius, bool isValid, bool showTerritoryZones = false)
+        public void ShowTerritoryOnly(bool showTerritoryZones, bool allowUnlockedPockets = true)
+        {
+            gameObject.SetActive(true);
+            if (circleLine != null) circleLine.enabled = false;
+            if (areaMesh != null) areaMesh.enabled = false;
+
+            UpdateTerritoryOverlays(showTerritoryZones, allowUnlockedPockets);
+        }
+
+        public void Show(Vector3 worldPos, float radius, bool isValid, bool showTerritoryZones = false, bool allowUnlockedPockets = true)
         {
             gameObject.SetActive(true);
             transform.position = new Vector3(worldPos.x, 0.05f, worldPos.z);
@@ -173,36 +182,48 @@ namespace ArcaneTowers
                 ? new Color(0.15f, 0.95f, 0.35f, 0.28f)
                 : new Color(0.95f, 0.2f, 0.2f, 0.28f);
 
-            if (circleLine != null && circleLine.material != null)
+            if (circleLine != null)
             {
-                circleLine.material.SetColor("_BaseColor", targetColor);
-                UpdateCirclePoints(1.0f);
+                circleLine.enabled = true;
+                if (circleLine.material != null)
+                {
+                    circleLine.material.SetColor("_BaseColor", targetColor);
+                    UpdateCirclePoints(1.0f);
+                }
             }
 
-            if (areaMesh != null && areaMesh.material != null)
+            if (areaMesh != null)
             {
-                areaMesh.material.SetColor("_BaseColor", fillColor);
+                areaMesh.enabled = true;
+                if (areaMesh.material != null)
+                {
+                    areaMesh.material.SetColor("_BaseColor", fillColor);
+                }
             }
 
+            UpdateTerritoryOverlays(showTerritoryZones, allowUnlockedPockets);
+        }
+
+        private void UpdateTerritoryOverlays(bool showTerritoryZones, bool allowUnlockedPockets)
+        {
             BuildTerritoryOverlaysIfNeeded();
-            if (territoryRoot != null)
+            if (territoryRoot == null) return;
+
+            if (showTerritoryZones)
             {
-                if (showTerritoryZones)
-                {
-                    territoryRoot.SetActive(true);
-                    bool leftUnlocked = GameManager.Instance != null && GameManager.Instance.IsEnemyLeftTowerDestroyed;
-                    bool rightUnlocked = GameManager.Instance != null && GameManager.Instance.IsEnemyRightTowerDestroyed;
+                territoryRoot.SetActive(true);
+                bool leftUnlocked = allowUnlockedPockets && GameManager.Instance != null && GameManager.Instance.IsEnemyLeftTowerDestroyed;
+                bool rightUnlocked = allowUnlockedPockets && GameManager.Instance != null && GameManager.Instance.IsEnemyRightTowerDestroyed;
 
-                    if (enemyLeftLockedOverlay != null) enemyLeftLockedOverlay.SetActive(!leftUnlocked);
-                    if (enemyLeftUnlockedOverlay != null) enemyLeftUnlockedOverlay.SetActive(leftUnlocked);
+                if (enemyLeftLockedOverlay != null) enemyLeftLockedOverlay.SetActive(!leftUnlocked);
+                if (enemyLeftUnlockedOverlay != null) enemyLeftUnlockedOverlay.SetActive(leftUnlocked);
 
-                    if (enemyRightLockedOverlay != null) enemyRightLockedOverlay.SetActive(!rightUnlocked);
-                    if (enemyRightUnlockedOverlay != null) enemyRightUnlockedOverlay.SetActive(rightUnlocked);
-                }
-                else
-                {
-                    territoryRoot.SetActive(false);
-                }
+                if (enemyRightLockedOverlay != null) enemyRightLockedOverlay.SetActive(!rightUnlocked);
+                if (enemyRightUnlockedOverlay != null) enemyRightUnlockedOverlay.SetActive(rightUnlocked);
+            }
+            else
+            {
+                territoryRoot.SetActive(false);
             }
         }
 

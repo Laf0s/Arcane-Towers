@@ -26,6 +26,7 @@ namespace ArcaneTowers
 
         private void Awake()
         {
+            maxHealth = Mathf.Max(1f, maxHealth);
             currentHealth = maxHealth;
             IsDead = false;
         }
@@ -37,8 +38,8 @@ namespace ArcaneTowers
 
         public void Initialize(float maxHp, Team unitTeam, bool building = false, bool flying = false)
         {
-            maxHealth = maxHp;
-            currentHealth = maxHp;
+            maxHealth = Mathf.Max(1f, maxHp);
+            currentHealth = maxHealth;
             team = unitTeam;
             isBuilding = building;
             isFlying = flying;
@@ -48,7 +49,8 @@ namespace ArcaneTowers
 
         public void TakeDamage(float amount, Team sourceTeam)
         {
-            if (IsDead || sourceTeam == team) return;
+            if (IsDead || amount <= 0f || sourceTeam == team) return;
+            if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return;
 
             currentHealth = Mathf.Max(0f, currentHealth - amount);
             OnDamaged?.Invoke(amount);
@@ -67,14 +69,18 @@ namespace ArcaneTowers
 
         public void Heal(float amount)
         {
-            if (IsDead) return;
+            if (IsDead || amount <= 0f) return;
+            if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return;
+
             currentHealth = Mathf.Min(maxHealth, currentHealth + amount);
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
         }
 
         public void DecayHealth(float amount)
         {
-            if (IsDead) return;
+            if (IsDead || amount <= 0f) return;
+            if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return;
+
             currentHealth = Mathf.Max(0f, currentHealth - amount);
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
 
