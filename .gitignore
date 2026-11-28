@@ -41,6 +41,7 @@ ExportedObj/
 
 # Crashlytics & Build artifacts
 sysinfo.txt
+mono_crash.*
 *.apk
 *.aab
 *.unitypackage

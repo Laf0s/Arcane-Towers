@@ -153,46 +153,17 @@ namespace ArcaneTowers
         private void FindTarget()
         {
             if (myHealth == null) myHealth = GetComponent<Health>();
+            Team myTeam = (myHealth != null) ? myHealth.team : Team.Player;
 
-            int count = Physics.OverlapSphereNonAlloc(transform.position, detectionRadius, hitBuffer);
-            float minScore = float.MaxValue;
-            Health best = null;
-            Vector2 myFlat = new Vector2(transform.position.x, transform.position.z);
-
-            for (int i = 0; i < count; i++)
-            {
-                Collider col = hitBuffer[i];
-                if (col == null) continue;
-
-                Health candidate = col.GetComponentInParent<Health>();
-                if (candidate == null || candidate.IsDead || !candidate.gameObject.activeInHierarchy) continue;
-                if (myHealth != null && candidate.team == myHealth.team) continue;
-                if (!gameObject.CompareTag("Untagged") &&
-                    (col.CompareTag(gameObject.tag) || col.transform.root.CompareTag(gameObject.tag)))
-                {
-                    continue;
-                }
-
-                if (targetType == UnitTargetType.BuildingsOnly && !candidate.isBuilding) continue;
-                if (targetType == UnitTargetType.GroundOnly && candidate.isFlying) continue;
-
-                Vector2 candFlat = new Vector2(candidate.transform.position.x, candidate.transform.position.z);
-                float score = Vector2.Distance(myFlat, candFlat);
-
-                // Пріоритет на захисні споруди для облогових юнітів
-                if (targetType == UnitTargetType.BuildingsOnly && candidate.isBuilding && candidate.GetComponent<Tower>() == null)
-                {
-                    score -= 1.2f;
-                }
-
-                if (score < minScore)
-                {
-                    minScore = score;
-                    best = candidate;
-                }
-            }
-
-            currentTarget = best;
+            currentTarget = TargetScanner.FindBestTarget(
+                origin: transform.position,
+                scanRadius: detectionRadius,
+                maxFlatDistance: detectionRadius + 2.0f,
+                attackerTeam: myTeam,
+                attackerTag: gameObject.tag,
+                targetFilter: targetType,
+                prioritizeDefensiveBuildings: (targetType == UnitTargetType.BuildingsOnly),
+                buffer: hitBuffer);
         }
 
         private void ExecuteAttack()
@@ -237,18 +208,7 @@ namespace ArcaneTowers
                 SpawnMeleeHitSpark(currentTarget.transform.position + Vector3.up * 0.9f, targetType == UnitTargetType.BuildingsOnly);
                 if (splashRadius > 0.1f)
                 {
-                    Collider[] cols = Physics.OverlapSphere(currentTarget.transform.position, splashRadius);
-                    HashSet<Health> hitSet = new HashSet<Health>();
-                    foreach (var c in cols)
-                    {
-                        if (c == null) continue;
-                        Health h = c.GetComponentInParent<Health>();
-                        if (h != null && !h.IsDead && h.team != myTeam && !hitSet.Contains(h))
-                        {
-                            hitSet.Add(h);
-                            h.TakeDamage(attackDamage, myTeam);
-                        }
-                    }
+                    TargetScanner.ApplyAreaDamage(currentTarget.transform.position, splashRadius, attackDamage, myTeam);
                 }
                 else
                 {

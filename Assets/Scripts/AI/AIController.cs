@@ -3,6 +3,7 @@ using UnityEngine;
 
 namespace ArcaneTowers
 {
+    // Тактичний контролер ШІ: приймає рішення на основі загроз і делегує ротацію та спавн спільним сервісам (SOLID: SRP / DRY)
     public class AIController : MonoBehaviour
     {
         [Header("Параметри прийняття рішень ШІ")]
@@ -31,8 +32,7 @@ namespace ArcaneTowers
         public float CurrentEnergy => currentEnergy;
         public float MaxEnergy => maxEnergy;
 
-        private readonly List<CardData> handCards = new List<CardData>();
-        private readonly Queue<CardData> deckQueue = new Queue<CardData>();
+        private readonly CardDeckBuffer deckBuffer = new CardDeckBuffer(DeckManager.HAND_SIZE);
         private float thinkTimer;
 
         private Tower playerLeft;
@@ -51,39 +51,44 @@ namespace ArcaneTowers
 
         public void InitializeAIDeck()
         {
-            if (aiDeck == null || aiDeck.Count == 0)
+            List<CardData> source = new List<CardData>();
+            if (aiDeck != null)
+            {
+                for (int i = 0; i < aiDeck.Count; i++)
+                {
+                    if (aiDeck[i] != null) source.Add(aiDeck[i]);
+                }
+            }
+
+            if (source.Count == 0 && DeckManager.Instance != null && DeckManager.Instance.AllCards != null)
+            {
+                for (int i = 0; i < DeckManager.Instance.AllCards.Count; i++)
+                {
+                    if (DeckManager.Instance.AllCards[i] != null) source.Add(DeckManager.Instance.AllCards[i]);
+                }
+            }
+
+            if (source.Count == 0)
             {
                 var loaded = Resources.LoadAll<CardData>("Cards");
-                if (loaded != null && loaded.Length > 0) aiDeck = new List<CardData>(loaded);
+                if (loaded == null || loaded.Length == 0) loaded = Resources.FindObjectsOfTypeAll<CardData>();
+                if (loaded != null)
+                {
+                    for (int i = 0; i < loaded.Length; i++)
+                    {
+                        if (loaded[i] != null) source.Add(loaded[i]);
+                    }
+                }
             }
 
-            handCards.Clear();
-            deckQueue.Clear();
-            if (aiDeck == null || aiDeck.Count == 0) return;
-
-            List<CardData> shuffled = new List<CardData>();
-            for (int i = 0; i < aiDeck.Count; i++)
+            if (source.Count == 0)
             {
-                if (aiDeck[i] != null) shuffled.Add(aiDeck[i]);
-            }
-            if (shuffled.Count == 0) return;
-
-            for (int i = 0; i < shuffled.Count; i++)
-            {
-                int r = Random.Range(i, shuffled.Count);
-                var tmp = shuffled[i];
-                shuffled[i] = shuffled[r];
-                shuffled[r] = tmp;
+                Debug.LogWarning("[AIController] Колода ШІ порожня — додайте CardData у список aiDeck.");
+                deckBuffer.Initialize(null);
+                return;
             }
 
-            for (int i = 0; i < Mathf.Min(DeckManager.HAND_SIZE, shuffled.Count); i++)
-            {
-                handCards.Add(shuffled[i]);
-            }
-            for (int i = DeckManager.HAND_SIZE; i < shuffled.Count; i++)
-            {
-                deckQueue.Enqueue(shuffled[i]);
-            }
+            deckBuffer.Initialize(source, shuffle: true);
         }
 
         public void SetDifficulty(int difficultyIndex)
@@ -135,34 +140,33 @@ namespace ArcaneTowers
 
         private void MakeDecision()
         {
+            IReadOnlyList<CardData> handCards = deckBuffer.CurrentHand;
             if (handCards == null || handCards.Count == 0) return;
 
-            int leftThreats = CountPlayerUnitsNear(new Vector3(-4.8f, 0, 8.6f), towerThreatRadius);
-            int rightThreats = CountPlayerUnitsNear(new Vector3(4.8f, 0, 8.6f), towerThreatRadius);
-            int kingThreats = CountPlayerUnitsNear(new Vector3(0f, 0, 12.2f), towerThreatRadius);
+            int leftThreats = CountPlayerUnitsNear(new Vector3(-4.8f, 0f, 8.6f), towerThreatRadius);
+            int rightThreats = CountPlayerUnitsNear(new Vector3(4.8f, 0f, 8.6f), towerThreatRadius);
+            int kingThreats = CountPlayerUnitsNear(new Vector3(0f, 0f, 12.2f), towerThreatRadius);
 
-            // Застосування вогняної кулі проти скупчення ворогів
             int fireballIndex = FindHandCardIndex(CardType.Spell, SpellType.Damage);
             if (fireballIndex != -1 && CanAfford(handCards[fireballIndex]))
             {
                 if (kingThreats >= 2)
                 {
-                    PlayAICard(fireballIndex, FindClusterCenter(new Vector3(0f, 0, 12.2f), towerThreatRadius), LaneType.Left);
+                    PlayAICard(fireballIndex, FindClusterCenter(new Vector3(0f, 0f, 12.2f), towerThreatRadius), LaneType.Left);
                     return;
                 }
                 if (leftThreats >= 2)
                 {
-                    PlayAICard(fireballIndex, FindClusterCenter(new Vector3(-4.8f, 0, 8.6f), towerThreatRadius), LaneType.Left);
+                    PlayAICard(fireballIndex, FindClusterCenter(new Vector3(-4.8f, 0f, 8.6f), towerThreatRadius), LaneType.Left);
                     return;
                 }
                 if (rightThreats >= 2)
                 {
-                    PlayAICard(fireballIndex, FindClusterCenter(new Vector3(4.8f, 0, 8.6f), towerThreatRadius), LaneType.Right);
+                    PlayAICard(fireballIndex, FindClusterCenter(new Vector3(4.8f, 0f, 8.6f), towerThreatRadius), LaneType.Right);
                     return;
                 }
             }
 
-            // Захист башти під загрозою
             if (leftThreats > 0 || rightThreats > 0 || kingThreats > 0)
             {
                 LaneType defLane = (leftThreats >= rightThreats) ? LaneType.Left : LaneType.Right;
@@ -174,7 +178,6 @@ namespace ArcaneTowers
                 }
             }
 
-            // Лікування поранених союзників
             int healIndex = FindHandCardIndex(CardType.Spell, SpellType.Heal);
             if (healIndex != -1 && CanAfford(handCards[healIndex]))
             {
@@ -185,7 +188,6 @@ namespace ArcaneTowers
                 }
             }
 
-            // Атака по слабшій лінії
             float threshold = isDoubleEnergy ? 4.0f : minOffenseMana;
             if (currentEnergy >= threshold)
             {
@@ -200,7 +202,7 @@ namespace ArcaneTowers
 
         private bool CanAfford(CardData card)
         {
-            return card != null && currentEnergy >= card.manaCost;
+            return DeploymentValidator.IsCardConfigured(card, Team.Enemy) && currentEnergy >= card.manaCost;
         }
 
         private bool HasActiveEnemyDefensiveBuilding()
@@ -219,6 +221,7 @@ namespace ArcaneTowers
 
         private int ChooseBestDefenseCard()
         {
+            IReadOnlyList<CardData> handCards = deckBuffer.CurrentHand;
             bool buildingAlreadyActive = HasActiveEnemyDefensiveBuilding();
 
             for (int i = 0; i < handCards.Count; i++)
@@ -247,6 +250,7 @@ namespace ArcaneTowers
 
         private int ChooseBestOffensiveCard()
         {
+            IReadOnlyList<CardData> handCards = deckBuffer.CurrentHand;
             for (int i = 0; i < handCards.Count; i++)
             {
                 var c = handCards[i];
@@ -280,98 +284,38 @@ namespace ArcaneTowers
         private Vector3 GetOffensiveSpawnPosition(LaneType lane)
         {
             float x = (lane == LaneType.Left) ? -4.8f : 4.8f;
-            return new Vector3(x, 0, Random.Range(3.2f, 5.2f));
+            return new Vector3(x, 0f, Random.Range(3.2f, 5.2f));
         }
 
         private Vector3 GetDefensiveSpawnPosition(LaneType lane)
         {
             float x = (lane == LaneType.Left) ? -4.8f : 4.8f;
-            return new Vector3(x, 0, Random.Range(6.2f, 7.8f));
+            return new Vector3(x, 0f, Random.Range(6.2f, 7.8f));
         }
 
         private void PlayAICard(int handIndex, Vector3 targetPos, LaneType lane)
         {
             if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return;
-            if (handIndex < 0 || handIndex >= handCards.Count) return;
 
-            CardData card = handCards[handIndex];
-            if (card == null || currentEnergy < card.manaCost) return;
-
-            if (card.cardType == CardType.Unit && card.enemyUnitPrefab == null && card.unitPrefab == null) return;
-            if (card.cardType == CardType.Spell && card.spellVfxPrefab == null) return;
+            CardData card = deckBuffer.GetCardInSlot(handIndex);
+            if (!CanAfford(card)) return;
 
             currentEnergy -= card.manaCost;
 
-            if (card.cardType == CardType.Unit) SpawnAIUnit(card, targetPos, lane);
-            else if (card.cardType == CardType.Spell) CastAISpell(card, targetPos);
-
-            if (deckQueue.Count > 0)
+            if (card.cardType == CardType.Unit)
             {
-                CardData newCard = deckQueue.Dequeue();
-                deckQueue.Enqueue(card);
-                handCards[handIndex] = newCard;
+                Vector3 spawnPos = (card.unitData != null && card.unitData.isBuilding)
+                    ? new Vector3((lane == LaneType.Left) ? -1.6f : 1.6f, 0f, 5.6f)
+                    : targetPos;
+                WaypointPath path = (lane == LaneType.Left) ? enemyLeftPath : enemyRightPath;
+                BattleSpawnService.SpawnUnitSquad(card, Team.Enemy, lane, spawnPos, path);
             }
-            else
+            else if (card.cardType == CardType.Spell)
             {
-                handCards[handIndex] = card;
-            }
-        }
-
-        private void SpawnAIUnit(CardData card, Vector3 worldPos, LaneType lane)
-        {
-            GameObject prefabToUse = (card.enemyUnitPrefab != null) ? card.enemyUnitPrefab : card.unitPrefab;
-            if (prefabToUse == null) return;
-
-            if (card.unitData != null && card.unitData.isBuilding)
-            {
-                worldPos = new Vector3((lane == LaneType.Left) ? -1.6f : 1.6f, 0f, 5.6f);
+                BattleSpawnService.CastSpell(card, Team.Enemy, targetPos);
             }
 
-            bool isFlying = card.unitData != null && card.unitData.movementType == UnitMovementType.Flying;
-            WaypointPath path = (lane == LaneType.Left) ? enemyLeftPath : enemyRightPath;
-            int count = Mathf.Max(1, card.spawnCount);
-            for (int i = 0; i < count; i++)
-            {
-                float xOffset = (count > 1) ? ((i - (count - 1) * 0.5f) * 1.15f) : 0f;
-                Vector3 spawnPos = new Vector3(Mathf.Clamp(worldPos.x + xOffset, -7.5f, 7.5f), 0f, worldPos.z);
-                spawnPos = DeckManager.PushOutOfObstacles(spawnPos, isFlying);
-
-                GameObject unitObj = Instantiate(prefabToUse, spawnPos, Quaternion.Euler(0, 180f, 0));
-                unitObj.tag = "Enemy";
-                foreach (var t in unitObj.GetComponentsInChildren<Transform>(true))
-                {
-                    t.gameObject.tag = "Enemy";
-                }
-
-                Unit unit = unitObj.GetComponent<Unit>();
-                if (unit == null) unit = unitObj.AddComponent<Unit>();
-
-                var waypoints = (path != null) ? path.waypoints : new List<Transform>();
-                unit.Initialize(card.unitData, Team.Enemy, lane, waypoints);
-            }
-
-            if (AudioManager.Instance != null)
-            {
-                AudioManager.Instance.PlaySound("spawn", worldPos);
-            }
-        }
-
-        private void CastAISpell(CardData card, Vector3 targetPos)
-        {
-            if (card.spellVfxPrefab == null) return;
-
-            Vector3 castPos = new Vector3(targetPos.x, 0.1f, targetPos.z);
-            GameObject vfx = Instantiate(card.spellVfxPrefab, castPos, Quaternion.identity);
-            SpellEffect spell = vfx.GetComponent<SpellEffect>();
-            if (spell != null)
-            {
-                spell.Cast(castPos, Team.Enemy, card.spellType, card.spellRadius, card.spellValue);
-            }
-
-            if (AudioManager.Instance != null)
-            {
-                AudioManager.Instance.PlaySound("spell", castPos);
-            }
+            deckBuffer.RotateSlot(handIndex);
         }
 
         private int CountPlayerUnitsNear(Vector3 center, float radius)
@@ -428,6 +372,7 @@ namespace ArcaneTowers
 
         private int FindHandCardIndex(CardType type, SpellType spellType)
         {
+            IReadOnlyList<CardData> handCards = deckBuffer.CurrentHand;
             for (int i = 0; i < handCards.Count; i++)
             {
                 if (handCards[i] != null && handCards[i].cardType == type && handCards[i].spellType == spellType)

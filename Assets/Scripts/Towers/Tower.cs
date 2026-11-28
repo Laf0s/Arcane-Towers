@@ -701,33 +701,15 @@ namespace ArcaneTowers
 
         private void FindTarget()
         {
-            int count = Physics.OverlapSphereNonAlloc(transform.position, attackRange + 1.5f, scanBuffer);
-            float minDistance = float.MaxValue;
-            Health best = null;
-
-            for (int i = 0; i < count; i++)
-            {
-                Collider col = scanBuffer[i];
-                if (col == null) continue;
-
-                Health candidate = col.GetComponentInParent<Health>();
-                if (candidate == null || candidate.IsDead || !candidate.gameObject.activeInHierarchy) continue;
-                if (candidate.team == team) continue;
-                if (!gameObject.CompareTag("Untagged") &&
-                    (col.CompareTag(gameObject.tag) || col.transform.root.CompareTag(gameObject.tag)))
-                {
-                    continue;
-                }
-
-                float dist = GetFlatDistance(transform.position, candidate.transform.position);
-                if (dist <= attackRange && dist < minDistance)
-                {
-                    minDistance = dist;
-                    best = candidate;
-                }
-            }
-
-            currentTarget = best;
+            currentTarget = TargetScanner.FindBestTarget(
+                origin: transform.position,
+                scanRadius: attackRange + 1.5f,
+                maxFlatDistance: attackRange,
+                attackerTeam: team,
+                attackerTag: gameObject.tag,
+                targetFilter: UnitTargetType.All,
+                prioritizeDefensiveBuildings: false,
+                buffer: scanBuffer);
         }
 
         private void ShootAtTarget()

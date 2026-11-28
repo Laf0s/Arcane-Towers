@@ -183,18 +183,7 @@ namespace ArcaneTowers
 
             if (isSplash)
             {
-                Collider[] cols = Physics.OverlapSphere(transform.position, splashRadius);
-                HashSet<Health> hitTargets = new HashSet<Health>();
-                foreach (var c in cols)
-                {
-                    if (c == null) continue;
-                    Health h = c.GetComponentInParent<Health>();
-                    if (h != null && !h.IsDead && h.team != sourceTeam && !hitTargets.Contains(h))
-                    {
-                        hitTargets.Add(h);
-                        h.TakeDamage(damage, sourceTeam);
-                    }
-                }
+                TargetScanner.ApplyAreaDamage(transform.position, splashRadius, damage, sourceTeam);
             }
             else if (target != null && !target.IsDead)
             {

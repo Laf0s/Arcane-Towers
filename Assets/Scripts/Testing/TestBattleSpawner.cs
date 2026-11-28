@@ -1,10 +1,10 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace ArcaneTowers
 {
-    // Гарячі клавіші тестування (працюють виключно у режимах Development та Testing під час активного бою)
+    // Ізольований тестовий модуль (Assets/Scripts/Testing): працює виключно в Development / Testing
+    // у середовищі редактора або Debug-збірки та використовує BattleSpawnService і BattleQAValidator
     public class TestBattleSpawner : MonoBehaviour
     {
         [Header("Дані карт")]
@@ -40,7 +40,9 @@ namespace ArcaneTowers
 
         private void Update()
         {
-            // У режимі Production або поза активним боєм усі тестові клавіші повністю вимкнено
+#if !(UNITY_EDITOR || DEBUG)
+            return;
+#else
             if (GameManager.Instance == null || !GameManager.Instance.IsTestModeEnabled) return;
             if (!GameManager.Instance.IsBattleActive || Time.timeScale <= 0.01f) return;
             if (Keyboard.current == null) return;
@@ -72,31 +74,36 @@ namespace ArcaneTowers
                     if (AudioManager.Instance != null) AudioManager.Instance.PlaySound("ui_click");
                 }
             }
+            // F4: запустити повну QA-самодіагностику інваріантів сцени
+            else if (Keyboard.current.f4Key.wasPressedThisFrame)
+            {
+                BattleQAValidator.RunFullDiagnostics(true);
+                if (AudioManager.Instance != null) AudioManager.Instance.PlaySound("ui_click");
+            }
             else if (Keyboard.current.digit1Key.wasPressedThisFrame) SpawnUnit(warriorCard, Team.Player, LaneType.Left);
             else if (Keyboard.current.digit2Key.wasPressedThisFrame) SpawnUnit(archerCard, Team.Player, LaneType.Right);
             else if (Keyboard.current.digit3Key.wasPressedThisFrame) SpawnUnit(golemCard, Team.Player, LaneType.Left);
             else if (Keyboard.current.digit4Key.wasPressedThisFrame) SpawnUnit(droneCard, Team.Player, LaneType.Right);
-            else if (Keyboard.current.digit5Key.wasPressedThisFrame) CastSpell(fireballCard, new Vector3(0, 0, 8.5f), Team.Player);
-            else if (Keyboard.current.digit6Key.wasPressedThisFrame) CastSpell(healCard, new Vector3(-4.5f, 0, -8.5f), Team.Player);
+            else if (Keyboard.current.digit5Key.wasPressedThisFrame) CastSpell(fireballCard, new Vector3(0f, 0f, 8.5f), Team.Player);
+            else if (Keyboard.current.digit6Key.wasPressedThisFrame) CastSpell(healCard, new Vector3(-4.5f, 0f, -8.5f), Team.Player);
             else if (Keyboard.current.eKey.wasPressedThisFrame) SpawnUnit(warriorCard, Team.Enemy, LaneType.Left);
             else if (Keyboard.current.rKey.wasPressedThisFrame) SpawnUnit(archerCard, Team.Enemy, LaneType.Right);
+#endif
         }
 
         public void SpawnUnit(CardData card, Team team, LaneType lane)
         {
-            if (card == null) return;
+            if (card == null || card.unitData == null) return;
             if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return;
 
-            GameObject prefabToSpawn = card.unitPrefab;
+            GameObject fallbackEnemy = null;
             if (team == Team.Enemy)
             {
-                if (card.enemyUnitPrefab != null) prefabToSpawn = card.enemyUnitPrefab;
-                else if (card == warriorCard && warriorEnemyPrefab != null) prefabToSpawn = warriorEnemyPrefab;
-                else if (card == archerCard && archerEnemyPrefab != null) prefabToSpawn = archerEnemyPrefab;
-                else if (card == golemCard && golemEnemyPrefab != null) prefabToSpawn = golemEnemyPrefab;
-                else if (card == droneCard && droneEnemyPrefab != null) prefabToSpawn = droneEnemyPrefab;
+                if (card == warriorCard) fallbackEnemy = warriorEnemyPrefab;
+                else if (card == archerCard) fallbackEnemy = archerEnemyPrefab;
+                else if (card == golemCard) fallbackEnemy = golemEnemyPrefab;
+                else if (card == droneCard) fallbackEnemy = droneEnemyPrefab;
             }
-            if (prefabToSpawn == null) return;
 
             WaypointPath path = (team == Team.Player)
                 ? ((lane == LaneType.Left) ? playerLeftPath : playerRightPath)
@@ -104,36 +111,11 @@ namespace ArcaneTowers
 
             float spawnX = (lane == LaneType.Left) ? -4.8f : 4.8f;
             float spawnZ = (team == Team.Player) ? -11.5f : 11.5f;
-            Vector3 basePos = (path != null && path.waypoints.Count > 0) ? path.waypoints[0].position : new Vector3(spawnX, 0, spawnZ);
-            Quaternion spawnRot = (team == Team.Player) ? Quaternion.identity : Quaternion.Euler(0, 180f, 0);
+            Vector3 basePos = (path != null && path.waypoints != null && path.waypoints.Count > 0 && path.waypoints[0] != null)
+                ? path.waypoints[0].position
+                : new Vector3(spawnX, 0f, spawnZ);
 
-            bool isFlying = card.unitData != null && card.unitData.movementType == UnitMovementType.Flying;
-            int count = Mathf.Max(1, card.spawnCount);
-            for (int i = 0; i < count; i++)
-            {
-                float xOffset = (count > 1) ? ((i - (count - 1) * 0.5f) * 1.15f) : 0f;
-                Vector3 spawnPos = DeckManager.PushOutOfObstacles(new Vector3(basePos.x + xOffset, 0f, basePos.z), isFlying);
-
-                GameObject unitObj = Instantiate(prefabToSpawn, spawnPos, spawnRot);
-                string teamTag = (team == Team.Player) ? "Player" : "Enemy";
-                unitObj.tag = teamTag;
-                foreach (var t in unitObj.GetComponentsInChildren<Transform>(true))
-                {
-                    t.gameObject.tag = teamTag;
-                }
-
-                Unit unit = unitObj.GetComponent<Unit>();
-                if (unit != null)
-                {
-                    var wps = (path != null) ? path.waypoints : new List<Transform>();
-                    unit.Initialize(card.unitData, team, lane, wps);
-                }
-            }
-
-            if (AudioManager.Instance != null)
-            {
-                AudioManager.Instance.PlaySound("spawn", basePos);
-            }
+            BattleSpawnService.SpawnUnitSquad(card, team, lane, basePos, path, fallbackEnemy);
         }
 
         public void CastSpell(CardData card, Vector3 targetPos, Team team)
@@ -141,17 +123,7 @@ namespace ArcaneTowers
             if (card == null || card.spellVfxPrefab == null) return;
             if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return;
 
-            GameObject vfx = Instantiate(card.spellVfxPrefab, targetPos, Quaternion.identity);
-            SpellEffect spell = vfx.GetComponent<SpellEffect>();
-            if (spell != null)
-            {
-                spell.Cast(targetPos, team, card.spellType, card.spellRadius, card.spellValue);
-            }
-
-            if (AudioManager.Instance != null)
-            {
-                AudioManager.Instance.PlaySound("spell", targetPos);
-            }
+            BattleSpawnService.CastSpell(card, team, targetPos);
         }
     }
 }

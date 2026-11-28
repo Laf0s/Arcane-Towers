@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ArcaneTowers
 {
-    public class Health : MonoBehaviour
+    public class Health : MonoBehaviour, IDamageable, IHealable
     {
         [Header("Команда та тип")]
         public Team team = Team.Player;
@@ -16,9 +16,12 @@ namespace ArcaneTowers
         [field: SerializeField]
         public float currentHealth { get; private set; }
 
+        public Team Team => team;
         public float CurrentHealth => currentHealth;
         public float MaxHealth => maxHealth;
         public bool IsDead { get; private set; }
+        public bool IsBuilding => isBuilding;
+        public bool IsFlying => isFlying;
 
         public event Action<Health> OnDeath;
         public event Action<float> OnDamaged;

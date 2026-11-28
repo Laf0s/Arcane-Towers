@@ -48,7 +48,17 @@ namespace ArcaneTowers
         {
             GameObject canvasObj = new GameObject("HealthCanvas");
             canvasObj.transform.SetParent(transform, false);
-            canvasObj.transform.localPosition = new Vector3(0, heightOffset, 0);
+
+            Tower tower = GetComponentInParent<Tower>();
+            if (tower != null && tower.isKingTower && tower.team == Team.Enemy)
+            {
+                // Зміщуємо шкалу HP ворожого Короля трохи вперед і нижче, щоб верхня панель таймера ніколи її не перекривала
+                canvasObj.transform.localPosition = new Vector3(0f, 4.95f, -0.75f);
+            }
+            else
+            {
+                canvasObj.transform.localPosition = new Vector3(0f, heightOffset, 0f);
+            }
 
             canvas = canvasObj.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;

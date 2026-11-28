@@ -39,7 +39,6 @@ namespace ArcaneTowers
         private RectTransform manaBarRect;
         private RectTransform bottomCardPanelRect;
         private RectTransform timerPanelRect;
-        private Rect lastSafeArea;
         private readonly Vector3[] uiCorners = new Vector3[4];
 
         private int lastPlayerCrowns = 0;
@@ -195,27 +194,21 @@ namespace ArcaneTowers
 
         private void ApplySafeAreaToTopHUD()
         {
-            Rect safe = Screen.safeArea;
-            if (safe == lastSafeArea || Screen.height <= 0) return;
-            lastSafeArea = safe;
-
-            Canvas c = GetComponent<Canvas>();
-            float scale = (c != null && c.scaleFactor > 0.01f) ? c.scaleFactor : 1f;
-            float topInsetUnits = Mathf.Max(0f, (Screen.height - safe.yMax) / scale);
-
             if (timerPanelRect != null)
             {
-                timerPanelRect.anchoredPosition = new Vector2(0f, -12f - topInsetUnits);
+                timerPanelRect.sizeDelta = new Vector2(410f, 50f);
+                timerPanelRect.anchoredPosition = new Vector2(0f, -8f);
             }
 
             if (pauseHudBtnObj != null && pauseHudBtnObj.TryGetComponent<RectTransform>(out var prt))
             {
-                prt.anchoredPosition = new Vector2(20f, -14f - topInsetUnits);
+                prt.sizeDelta = new Vector2(132f, 48f);
+                prt.anchoredPosition = new Vector2(18f, -9f);
             }
 
             if (envModeBadgeObj != null && envModeBadgeObj.TryGetComponent<RectTransform>(out var ert))
             {
-                ert.anchoredPosition = new Vector2(0f, -80f - topInsetUnits);
+                ert.anchoredPosition = new Vector2(0f, -64f);
             }
         }
 
@@ -383,7 +376,7 @@ namespace ArcaneTowers
             if (show && envModeBadgeText != null)
             {
                 string modeName = (GameManager.Instance.EnvironmentMode == AppEnvironmentMode.Development) ? "DEV" : "TEST";
-                envModeBadgeText.text = $"[{modeName} MODE]  F1: +5 Мани | F2: Хвиля | F3: Пауза ШІ | 1-6: Спавн";
+                envModeBadgeText.text = $"[{modeName} MODE]  F1: +5 Мани | F2: Хвиля | F3: ШІ | F4: QA | 1-6: Спавн";
             }
         }
 

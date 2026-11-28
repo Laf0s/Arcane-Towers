@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ArcaneTowers
 {
-    public class ManaSystem : MonoBehaviour
+    public class ManaSystem : MonoBehaviour, IManaProvider
     {
         public static ManaSystem Instance { get; private set; }
 
