@@ -40,7 +40,7 @@ namespace ArcaneTowers
             {
                 float xOffset = (count > 1) ? ((i - (count - 1) * 0.5f) * 1.15f) : 0f;
                 Vector3 rawPos = new Vector3(
-                    Mathf.Clamp(worldPos.x + xOffset, -DeploymentValidator.SpawnClampX, DeploymentValidator.SpawnClampX),
+                    Mathf.Clamp(worldPos.x + xOffset, -ArenaLayout.SpawnClampX, ArenaLayout.SpawnClampX),
                     0f,
                     worldPos.z);
                 Vector3 spawnPos = DeploymentValidator.PushOutOfObstacles(rawPos, isFlying);

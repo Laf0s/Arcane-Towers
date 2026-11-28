@@ -3,12 +3,26 @@ using UnityEngine;
 
 namespace ArcaneTowers
 {
-    // Автоматизований QA-валідатор стану сцени, колоди, башт і шляхів (працює лише в Development / Testing)
+    // Автоматизований QA-валідатор інваріантів сцени та модульних логічних автотестів (працює в Development / Testing)
     public static class BattleQAValidator
     {
+        private sealed class MockBattleState : IBattleStateProvider
+        {
+            public AppEnvironmentMode EnvironmentMode => AppEnvironmentMode.Testing;
+            public GameState CurrentState => IsBattleActive ? GameState.Playing : GameState.GameOver;
+            public bool IsBattleActive { get; set; } = true;
+            public bool IsDoubleEnergy => false;
+            public bool IsGameOver => !IsBattleActive;
+            public bool IsTestModeEnabled => true;
+            public bool IsEnemyLeftTowerDestroyed { get; set; }
+            public bool IsEnemyRightTowerDestroyed { get; set; }
+        }
+
         public static bool RunFullDiagnostics(bool logSuccessSummary = true)
         {
             int warnings = 0;
+
+            warnings += RunLogicUnitTests();
 
             if (GameManager.Instance == null)
             {
@@ -61,7 +75,7 @@ namespace ArcaneTowers
                 string mode = (GameManager.Instance != null) ? GameManager.Instance.EnvironmentMode.ToString() : "Unknown";
                 if (warnings == 0)
                 {
-                    Debug.Log($"[QA PASS] Усі інваріанти сцени, 6 башт, 4 маршрути та колоди карт валідні (Режим: {mode}).");
+                    Debug.Log($"[QA PASS] Модульні тести (CardDeckBuffer 0/1/4/5/9, DeploymentValidator) та інваріанти сцени пройдені успішно (Режим: {mode}).");
                 }
                 else
                 {
@@ -70,6 +84,137 @@ namespace ArcaneTowers
             }
 
             return warnings == 0;
+        }
+
+        // Детерміновані модульні автотести чистих класів CardDeckBuffer (0, 1, 4, 5, 9 карт) та DeploymentValidator
+        public static int RunLogicUnitTests()
+        {
+            int failures = 0;
+            List<CardData> tempAssets = new List<CardData>(10);
+
+            for (int i = 0; i < 9; i++)
+            {
+                CardData c = ScriptableObject.CreateInstance<CardData>();
+                c.name = $"TestCard_{i}";
+                c.manaCost = 3;
+                tempAssets.Add(c);
+            }
+
+            // Тест 1: Порожня колода (0 карт)
+            CardDeckBuffer emptyBuf = new CardDeckBuffer(4);
+            emptyBuf.Initialize(new List<CardData>(), shuffle: false, warnIfUndersized: false);
+            if (emptyBuf.HandCount != 0 || emptyBuf.NextCard != null || emptyBuf.RotateSlot(0) != null)
+            {
+                Debug.LogError("[QA UNIT TEST FAIL] CardDeckBuffer(0 карт) некоректний стан.");
+                failures++;
+            }
+
+            // Тест 2: Колода з 1 та 4 карт (черга порожня, карта повертається у свій слот без винятків)
+            int[] smallSizes = { 1, 4 };
+            foreach (int sz in smallSizes)
+            {
+                CardDeckBuffer buf = new CardDeckBuffer(4);
+                buf.Initialize(tempAssets.GetRange(0, sz), shuffle: false, warnIfUndersized: false);
+                if (buf.HandCount != sz || buf.QueueCount != 0 || buf.NextCard != null)
+                {
+                    Debug.LogError($"[QA UNIT TEST FAIL] CardDeckBuffer({sz} карт) початковий стан.");
+                    failures++;
+                }
+
+                CardData before = buf.GetCardInSlot(sz - 1);
+                CardData after = buf.RotateSlot(sz - 1);
+                if (before != after)
+                {
+                    Debug.LogError($"[QA UNIT TEST FAIL] CardDeckBuffer({sz} карт) ротація не повернула ту саму карту.");
+                    failures++;
+                }
+            }
+
+            // Тест 3: Колода з 5 та 9 карт (FIFO-черга крутиться правильно протягом 20 розіграшів)
+            int[] fullSizes = { 5, 9 };
+            foreach (int sz in fullSizes)
+            {
+                CardDeckBuffer buf = new CardDeckBuffer(4);
+                buf.Initialize(tempAssets.GetRange(0, sz), shuffle: false, warnIfUndersized: false);
+                if (buf.HandCount != 4 || buf.QueueCount != (sz - 4) || buf.NextCard != tempAssets[4])
+                {
+                    Debug.LogError($"[QA UNIT TEST FAIL] CardDeckBuffer({sz} карт) черга ініціалізована некоректно.");
+                    failures++;
+                }
+
+                for (int step = 0; step < 20; step++)
+                {
+                    CardData expectedNext = buf.NextCard;
+                    CardData replaced = buf.RotateSlot(step % 4);
+                    if (replaced != expectedNext || buf.NextCard == null)
+                    {
+                        Debug.LogError($"[QA UNIT TEST FAIL] CardDeckBuffer({sz} карт) збій черги на кроці {step}.");
+                        failures++;
+                        break;
+                    }
+                }
+            }
+
+            // Тест 4: DeploymentValidator (річка, мости, будівлі та розблоковані кишені через IBattleStateProvider)
+            GameObject dummyUnitPrefab = new GameObject("TempQADummyUnitPrefab");
+            dummyUnitPrefab.SetActive(false);
+            UnitData groundData = ScriptableObject.CreateInstance<UnitData>();
+            groundData.movementType = UnitMovementType.Ground;
+            groundData.isBuilding = false;
+
+            UnitData buildingData = ScriptableObject.CreateInstance<UnitData>();
+            buildingData.movementType = UnitMovementType.Ground;
+            buildingData.isBuilding = true;
+
+            CardData unitCard = tempAssets[0];
+            unitCard.cardType = CardType.Unit;
+            unitCard.unitPrefab = dummyUnitPrefab;
+            unitCard.unitData = groundData;
+
+            CardData bldCard = tempAssets[1];
+            bldCard.cardType = CardType.Unit;
+            bldCard.unitPrefab = dummyUnitPrefab;
+            bldCard.unitData = buildingData;
+
+            MockBattleState mockState = new MockBattleState { IsBattleActive = true };
+
+            if (DeploymentValidator.CanDeployPlayerCardAt(unitCard, new Vector3(0f, 0f, 0f), mockState, false))
+            {
+                Debug.LogError("[QA UNIT TEST FAIL] Наземний юніт пройшов валідацію у воді поза мостом.");
+                failures++;
+            }
+            if (!DeploymentValidator.CanDeployPlayerCardAt(unitCard, new Vector3(ArenaLayout.LeftLaneX, 0f, -0.5f), mockState, false))
+            {
+                Debug.LogError("[QA UNIT TEST FAIL] Наземний юніт не зміг висадитися на власному мосту.");
+                failures++;
+            }
+            if (DeploymentValidator.CanDeployPlayerCardAt(unitCard, new Vector3(-3f, 0f, 3.0f), mockState, false))
+            {
+                Debug.LogError("[QA UNIT TEST FAIL] Дозволено висадку на закритій ворожій половині.");
+                failures++;
+            }
+
+            mockState.IsEnemyLeftTowerDestroyed = true;
+            if (!DeploymentValidator.CanDeployPlayerCardAt(unitCard, new Vector3(-3f, 0f, 3.0f), mockState, false))
+            {
+                Debug.LogError("[QA UNIT TEST FAIL] Не відкрилася ліва кишеня після знищення вежі ворога.");
+                failures++;
+            }
+            if (DeploymentValidator.CanDeployPlayerCardAt(bldCard, new Vector3(-3f, 0f, 3.0f), mockState, false))
+            {
+                Debug.LogError("[QA UNIT TEST FAIL] Захисну споруду дозволено поставити на ворожій половині.");
+                failures++;
+            }
+
+            Object.DestroyImmediate(dummyUnitPrefab);
+            Object.DestroyImmediate(groundData);
+            Object.DestroyImmediate(buildingData);
+            for (int i = 0; i < tempAssets.Count; i++)
+            {
+                Object.DestroyImmediate(tempAssets[i]);
+            }
+
+            return failures;
         }
 
         private static int ValidateTower(Tower tower, string label, Team expectedTeam, bool expectedKing)

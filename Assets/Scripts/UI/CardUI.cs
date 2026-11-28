@@ -40,6 +40,7 @@ namespace ArcaneTowers
 
         private void Awake()
         {
+            if (SelectedCard == null) SelectedCard = null;
             rectTransform = GetComponent<RectTransform>();
             canvas = GetComponentInParent<Canvas>();
             canvasGroup = GetComponent<CanvasGroup>();
@@ -82,6 +83,11 @@ namespace ArcaneTowers
         private void OnDisable()
         {
             CancelInteraction();
+        }
+
+        private void OnDestroy()
+        {
+            if (SelectedCard == this) SelectedCard = null;
         }
 
         private void Update()

@@ -13,6 +13,7 @@ namespace ArcaneTowers
         float MaxHealth { get; }
         bool IsDead { get; }
         bool IsBuilding { get; }
+        bool IsTower { get; }
         bool IsFlying { get; }
         void TakeDamage(float amount, Team sourceTeam);
     }

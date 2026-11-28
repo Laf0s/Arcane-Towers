@@ -24,6 +24,8 @@ namespace ArcaneTowers
         public event Action<float, float> OnManaChanged;
         public event Action OnDoubleManaStarted;
 
+        private float lastNotifiedMana = -1f;
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
@@ -35,9 +37,14 @@ namespace ArcaneTowers
             CurrentMana = Mathf.Clamp(startingMana, 0f, maxMana);
         }
 
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
         private void Start()
         {
-            OnManaChanged?.Invoke(CurrentMana, maxMana);
+            NotifyManaChanged();
         }
 
         private void Update()
@@ -48,22 +55,33 @@ namespace ArcaneTowers
             {
                 float rate = IsDoubleMana ? doubleRegenRate : baseRegenRate;
                 CurrentMana = Mathf.Min(maxMana, CurrentMana + rate * Time.deltaTime);
-                OnManaChanged?.Invoke(CurrentMana, maxMana);
+
+                if (Mathf.Abs(CurrentMana - lastNotifiedMana) >= 0.05f || CurrentMana >= maxMana)
+                {
+                    NotifyManaChanged();
+                }
             }
+        }
+
+        private void NotifyManaChanged()
+        {
+            lastNotifiedMana = CurrentMana;
+            OnManaChanged?.Invoke(CurrentMana, maxMana);
         }
 
         public bool HasMana(int cost)
         {
-            return CurrentMana >= cost;
+            return cost >= 0 && CurrentMana >= cost;
         }
 
         public bool TrySpendMana(int cost)
         {
-            if (cost <= 0) return true;
+            if (cost < 0) return false;
+            if (cost == 0) return true;
             if (HasMana(cost))
             {
                 CurrentMana -= cost;
-                OnManaChanged?.Invoke(CurrentMana, maxMana);
+                NotifyManaChanged();
                 return true;
             }
             return false;
@@ -82,7 +100,7 @@ namespace ArcaneTowers
         public void AddMana(float amount)
         {
             CurrentMana = Mathf.Clamp(CurrentMana + amount, 0f, maxMana);
-            OnManaChanged?.Invoke(CurrentMana, maxMana);
+            NotifyManaChanged();
         }
     }
 }

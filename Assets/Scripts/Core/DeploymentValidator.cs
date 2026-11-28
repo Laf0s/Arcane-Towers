@@ -1,26 +1,11 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ArcaneTowers
 {
-    // Валідатор конфігурації карт і просторових правил висадки на арені (SRP / OCP)
+    // Валідатор конфігурації карт і просторових правил висадки на арені (SRP / OCP / DIP)
     public static class DeploymentValidator
     {
-        public const float ArenaHalfWidth = 7.9f;
-        public const float ArenaHalfLength = 14.0f;
-        public const float SpawnClampX = 7.5f;
-        public const float SpawnClampZ = 13.8f;
-
-        public const float RiverHalfWidth = 1.85f;
-        public const float LeftBridgeCenterX = -4.8f;
-        public const float RightBridgeCenterX = 4.8f;
-        public const float BridgeDeployHalfWidth = 0.88f;
-        public const float BridgeWalkHalfWidth = 0.82f;
-
-        public const float PlayerBuildingMinZ = -11.5f;
-        public const float PlayerBuildingMaxZ = -2.1f;
-        public const float EnemyUnlockedPocketMaxZ = 5.5f;
-
-        // Перевірка повноти конфігурації ScriptableObject карти для команди
         public static bool IsCardConfigured(CardData card, Team team)
         {
             if (card == null) return false;
@@ -41,13 +26,16 @@ namespace ArcaneTowers
             return false;
         }
 
-        // Перевірка можливості висадки карти гравця у заданій точці арени
-        public static bool CanDeployPlayerCardAt(CardData card, Vector3 worldPos, IBattleStateProvider battleState)
+        public static bool CanDeployPlayerCardAt(
+            CardData card,
+            Vector3 worldPos,
+            IBattleStateProvider battleState,
+            bool checkSceneObstacles = true)
         {
             if (!IsCardConfigured(card, Team.Player)) return false;
             if (battleState != null && !battleState.IsBattleActive) return false;
 
-            if (Mathf.Abs(worldPos.x) > ArenaHalfWidth || Mathf.Abs(worldPos.z) > ArenaHalfLength)
+            if (Mathf.Abs(worldPos.x) > ArenaLayout.ArenaHalfWidth || Mathf.Abs(worldPos.z) > ArenaLayout.ArenaHalfLength)
             {
                 return false;
             }
@@ -60,20 +48,20 @@ namespace ArcaneTowers
             bool isFlyingUnit = card.unitData.movementType == UnitMovementType.Flying;
             bool isDefensiveBuilding = card.unitData.isBuilding;
 
-            if (IsBlockedByTowerOrBuilding(worldPos, isDefensiveBuilding))
+            if (checkSceneObstacles && IsBlockedByTowerOrBuilding(worldPos, isDefensiveBuilding))
             {
                 return false;
             }
 
             if (isDefensiveBuilding)
             {
-                return worldPos.z <= PlayerBuildingMaxZ && worldPos.z >= PlayerBuildingMinZ;
+                return worldPos.z <= ArenaLayout.PlayerBuildingMaxZ && worldPos.z >= ArenaLayout.PlayerBuildingMinZ;
             }
 
-            if (!isFlyingUnit && Mathf.Abs(worldPos.z) < RiverHalfWidth)
+            if (!isFlyingUnit && Mathf.Abs(worldPos.z) < ArenaLayout.RiverHalfWidth)
             {
-                bool onLeftBridge = Mathf.Abs(worldPos.x - LeftBridgeCenterX) <= BridgeDeployHalfWidth;
-                bool onRightBridge = Mathf.Abs(worldPos.x - RightBridgeCenterX) <= BridgeDeployHalfWidth;
+                bool onLeftBridge = Mathf.Abs(worldPos.x - ArenaLayout.LeftLaneX) <= ArenaLayout.BridgeDeployHalfWidth;
+                bool onRightBridge = Mathf.Abs(worldPos.x - ArenaLayout.RightLaneX) <= ArenaLayout.BridgeDeployHalfWidth;
                 if (!onLeftBridge && !onRightBridge) return false;
             }
 
@@ -82,7 +70,7 @@ namespace ArcaneTowers
                 return true;
             }
 
-            if (battleState != null && worldPos.z > 0.0f && worldPos.z <= EnemyUnlockedPocketMaxZ)
+            if (battleState != null && worldPos.z > 0.0f && worldPos.z <= ArenaLayout.EnemyUnlockedPocketMaxZ)
             {
                 if (worldPos.x <= 0.25f && battleState.IsEnemyLeftTowerDestroyed) return true;
                 if (worldPos.x >= -0.25f && battleState.IsEnemyRightTowerDestroyed) return true;
@@ -95,8 +83,8 @@ namespace ArcaneTowers
         {
             Vector2 pt = new Vector2(worldPos.x, worldPos.z);
 
-            Tower[] towers = Object.FindObjectsByType<Tower>();
-            for (int i = 0; i < towers.Length; i++)
+            IReadOnlyList<Tower> towers = BattleRegistry.Towers;
+            for (int i = 0; i < towers.Count; i++)
             {
                 Tower t = towers[i];
                 if (t == null || !t.gameObject.activeInHierarchy || t.IsDestroyed) continue;
@@ -109,8 +97,8 @@ namespace ArcaneTowers
                 if (Vector2.Distance(pt, tPos) < minClearance) return true;
             }
 
-            Unit[] units = Object.FindObjectsByType<Unit>();
-            for (int i = 0; i < units.Length; i++)
+            IReadOnlyList<Unit> units = BattleRegistry.Units;
+            for (int i = 0; i < units.Count; i++)
             {
                 Unit u = units[i];
                 if (u == null || !u.gameObject.activeInHierarchy || u.Health == null || u.Health.IsDead) continue;
@@ -128,8 +116,8 @@ namespace ArcaneTowers
         {
             Vector2 pt = new Vector2(pos.x, pos.z);
 
-            Tower[] towers = Object.FindObjectsByType<Tower>();
-            for (int i = 0; i < towers.Length; i++)
+            IReadOnlyList<Tower> towers = BattleRegistry.Towers;
+            for (int i = 0; i < towers.Count; i++)
             {
                 Tower t = towers[i];
                 if (t == null || !t.gameObject.activeInHierarchy || t.IsDestroyed) continue;
@@ -145,8 +133,8 @@ namespace ArcaneTowers
                 }
             }
 
-            Unit[] units = Object.FindObjectsByType<Unit>();
-            for (int i = 0; i < units.Length; i++)
+            IReadOnlyList<Unit> units = BattleRegistry.Units;
+            for (int i = 0; i < units.Count; i++)
             {
                 Unit u = units[i];
                 if (u == null || !u.gameObject.activeInHierarchy || u.Health == null || u.Health.IsDead) continue;
@@ -163,13 +151,13 @@ namespace ArcaneTowers
                 }
             }
 
-            pt.x = Mathf.Clamp(pt.x, -SpawnClampX, SpawnClampX);
-            pt.y = Mathf.Clamp(pt.y, -SpawnClampZ, SpawnClampZ);
+            pt.x = Mathf.Clamp(pt.x, -ArenaLayout.SpawnClampX, ArenaLayout.SpawnClampX);
+            pt.y = Mathf.Clamp(pt.y, -ArenaLayout.SpawnClampZ, ArenaLayout.SpawnClampZ);
 
-            if (!isFlying && Mathf.Abs(pt.y) < RiverHalfWidth)
+            if (!isFlying && Mathf.Abs(pt.y) < ArenaLayout.RiverHalfWidth)
             {
-                bool onBridge = Mathf.Abs(pt.x - LeftBridgeCenterX) <= BridgeWalkHalfWidth ||
-                                Mathf.Abs(pt.x - RightBridgeCenterX) <= BridgeWalkHalfWidth;
+                bool onBridge = Mathf.Abs(pt.x - ArenaLayout.LeftLaneX) <= ArenaLayout.BridgeWalkHalfWidth ||
+                                Mathf.Abs(pt.x - ArenaLayout.RightLaneX) <= ArenaLayout.BridgeWalkHalfWidth;
                 if (!onBridge)
                 {
                     pt.y = (pos.z >= 0f) ? 1.92f : -1.92f;

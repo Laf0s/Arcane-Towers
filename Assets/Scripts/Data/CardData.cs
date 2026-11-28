@@ -22,5 +22,13 @@ namespace ArcaneTowers
         public float spellRadius = 3.0f;
         public float spellValue = 180f;
         public GameObject spellVfxPrefab;
+
+        private void OnValidate()
+        {
+            manaCost = Mathf.Clamp(manaCost, 1, 10);
+            spawnCount = Mathf.Clamp(spawnCount, 1, 5);
+            spellRadius = Mathf.Max(0.5f, spellRadius);
+            spellValue = Mathf.Max(1f, spellValue);
+        }
     }
 }

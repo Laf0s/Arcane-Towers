@@ -66,6 +66,11 @@ namespace ArcaneTowers
             RegisterInspectorClips();
         }
 
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
         private void Start()
         {
             if (battleMusic != null) PlayMusic(battleMusic);

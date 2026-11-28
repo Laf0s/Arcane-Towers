@@ -82,6 +82,11 @@ namespace ArcaneTowers
             ApplyLightingMode(IsEveningMode);
         }
 
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
         public static void ToggleEveningMode()
         {
             SetEveningMode(!IsEveningMode);

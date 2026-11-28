@@ -27,18 +27,35 @@ namespace ArcaneTowers
             Combat = GetComponent<UnitCombat>();
         }
 
+        private void OnEnable()
+        {
+            BattleRegistry.RegisterUnit(this);
+        }
+
+        private void OnDisable()
+        {
+            BattleRegistry.UnregisterUnit(this);
+        }
+
         public void Initialize(UnitData unitData, Team unitTeam, LaneType unitLane, List<Transform> waypoints)
         {
+            if (unitData == null)
+            {
+                Debug.LogError($"[Unit] Спроба ініціалізувати {name} без UnitData — об'єкт знищено.");
+                Destroy(gameObject);
+                return;
+            }
+
             data = unitData;
             team = unitTeam;
             lane = unitLane;
 
-            bool isFlying = (data != null && data.movementType == UnitMovementType.Flying);
-            bool isBld = (data != null && data.isBuilding);
-            float maxHp = (data != null) ? data.maxHealth : 500f;
-            float speed = isBld ? 0f : ((data != null) ? data.moveSpeed : 3.0f);
+            bool isFlying = (data.movementType == UnitMovementType.Flying);
+            bool isBld = data.isBuilding;
+            float maxHp = data.maxHealth;
+            float speed = isBld ? 0f : data.moveSpeed;
 
-            decayRatePerSec = (isBld && data != null && data.buildingLifetime > 0.1f)
+            decayRatePerSec = (isBld && data.buildingLifetime > 0.1f)
                 ? (maxHp / data.buildingLifetime)
                 : 0f;
 
@@ -55,7 +72,7 @@ namespace ArcaneTowers
                 if (isBld) Movement.Stop();
             }
 
-            if (Combat != null && data != null)
+            if (Combat != null)
             {
                 Combat.Setup(data, team);
             }
@@ -88,24 +105,18 @@ namespace ArcaneTowers
 
         private IEnumerator SpawnRingPulseRoutine(Team unitTeam)
         {
+            Color col = (unitTeam == Team.Player) ? new Color(0.25f, 0.78f, 1.0f) : new Color(1.0f, 0.32f, 0.22f);
+            Material mat = MaterialCache.GetLit(col, col * 2.2f, 0.3f);
+            if (mat == null) yield break;
+
             GameObject ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             ring.name = "SpawnDeployRing";
             ring.transform.position = new Vector3(transform.position.x, 0.05f, transform.position.z);
             ring.transform.localScale = new Vector3(0.2f, 0.02f, 0.2f);
             Destroy(ring.GetComponent<Collider>());
+            ring.GetComponent<Renderer>().sharedMaterial = mat;
 
-            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Universal Render Pipeline/Simple Lit");
-            Material mat = new Material(sh);
-            Color col = (unitTeam == Team.Player) ? new Color(0.25f, 0.78f, 1.0f) : new Color(1.0f, 0.32f, 0.22f);
-            mat.SetColor("_BaseColor", col);
-            if (mat.HasProperty("_EmissionColor"))
-            {
-                mat.SetColor("_EmissionColor", col * 2.2f);
-                mat.EnableKeyword("_EMISSION");
-            }
-            ring.GetComponent<Renderer>().material = mat;
-
-            float dur = 0.28f;
+            const float dur = 0.28f;
             float elapsed = 0f;
             while (elapsed < dur && ring != null)
             {

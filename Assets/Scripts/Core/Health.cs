@@ -9,6 +9,7 @@ namespace ArcaneTowers
         public Team team = Team.Player;
         public bool isBuilding = false;
         public bool isFlying = false;
+        [HideInInspector] public bool isTower = false;
 
         [Header("Здоров'я")]
         public float maxHealth = 100f;
@@ -21,6 +22,7 @@ namespace ArcaneTowers
         public float MaxHealth => maxHealth;
         public bool IsDead { get; private set; }
         public bool IsBuilding => isBuilding;
+        public bool IsTower => isTower;
         public bool IsFlying => isFlying;
 
         public event Action<Health> OnDeath;

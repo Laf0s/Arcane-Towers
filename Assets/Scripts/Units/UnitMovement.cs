@@ -20,11 +20,11 @@ namespace ArcaneTowers
         [Header("Маршрут")]
         public List<Transform> waypoints = new List<Transform>();
 
-        private const float RiverHalfWidth = 1.85f;
-        private const float BridgeEntryZ = 2.10f;
-        private const float LeftBridgeX = -4.8f;
-        private const float RightBridgeX = 4.8f;
-        private const float BridgeHalfWalkway = 0.82f;
+        private const float RiverHalfWidth = ArenaLayout.RiverHalfWidth;
+        private const float BridgeEntryZ = ArenaLayout.BridgeEntryZ;
+        private const float LeftBridgeX = ArenaLayout.LeftLaneX;
+        private const float RightBridgeX = ArenaLayout.RightLaneX;
+        private const float BridgeHalfWalkway = ArenaLayout.BridgeWalkHalfWidth;
 
         private static readonly List<UnitMovement> ActiveMovers = new List<UnitMovement>();
 
@@ -133,15 +133,14 @@ namespace ArcaneTowers
             Vector2 forward = toGoal / goalDist;
             Vector2 right = new Vector2(forward.y, -forward.x);
 
-            Tower[] towers = FindObjectsByType<Tower>();
+            IReadOnlyList<Tower> towers = BattleRegistry.Towers;
             Tower blockingTower = null;
             float closestProj = float.MaxValue;
 
-            for (int i = 0; i < towers.Length; i++)
+            for (int i = 0; i < towers.Count; i++)
             {
                 Tower t = towers[i];
-                if (t == null || !t.gameObject.activeInHierarchy) continue;
-                if (t.TryGetComponent<Health>(out var th) && th.IsDead) continue;
+                if (t == null || !t.gameObject.activeInHierarchy || t.IsDestroyed) continue;
 
                 Vector2 tPos = new Vector2(t.transform.position.x, t.transform.position.z);
                 if (Vector2.Distance(tPos, goal2D) < 0.65f) continue;
@@ -150,7 +149,7 @@ namespace ArcaneTowers
                 float aheadProj = Vector2.Dot(toTower, forward);
                 float lateralOffset = Vector2.Dot(toTower, right);
 
-                float towerRadius = t.isKingTower ? 1.38f : 1.02f;
+                float towerRadius = t.isKingTower ? ArenaLayout.KingTowerSolidRadius : ArenaLayout.PrincessTowerSolidRadius;
                 float avoidRadius = towerRadius + CollisionRadius + 0.24f;
 
                 if (aheadProj > -0.15f && aheadProj < Mathf.Min(goalDist, 3.8f) && Mathf.Abs(lateralOffset) < avoidRadius)
@@ -166,7 +165,7 @@ namespace ArcaneTowers
             if (blockingTower != null)
             {
                 Vector2 tPos = new Vector2(blockingTower.transform.position.x, blockingTower.transform.position.z);
-                float towerRadius = blockingTower.isKingTower ? 1.38f : 1.02f;
+                float towerRadius = blockingTower.isKingTower ? ArenaLayout.KingTowerSolidRadius : ArenaLayout.PrincessTowerSolidRadius;
                 float avoidRadius = towerRadius + CollisionRadius + 0.24f;
 
                 Vector2 radial = my2D - tPos;
@@ -427,14 +426,13 @@ namespace ArcaneTowers
 
             myPos += Vector2.ClampMagnitude(totalPush, moveSpeed * 0.85f * Time.deltaTime + 0.08f);
 
-            Tower[] towers = FindObjectsByType<Tower>();
-            for (int i = 0; i < towers.Length; i++)
+            IReadOnlyList<Tower> towers = BattleRegistry.Towers;
+            for (int i = 0; i < towers.Count; i++)
             {
                 Tower t = towers[i];
-                if (t == null || !t.gameObject.activeInHierarchy) continue;
-                if (t.TryGetComponent<Health>(out var th) && th.IsDead) continue;
+                if (t == null || !t.gameObject.activeInHierarchy || t.IsDestroyed) continue;
 
-                float towerSolidRadius = t.isKingTower ? 1.38f : 1.02f;
+                float towerSolidRadius = t.isKingTower ? ArenaLayout.KingTowerSolidRadius : ArenaLayout.PrincessTowerSolidRadius;
                 float minClearance = towerSolidRadius + this.CollisionRadius;
 
                 Vector2 tPos = new Vector2(t.transform.position.x, t.transform.position.z);

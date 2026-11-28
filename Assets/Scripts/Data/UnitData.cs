@@ -29,5 +29,17 @@ namespace ArcaneTowers
         [Header("Дистанційна атака")]
         public bool isRanged = false;
         public GameObject projectilePrefab;
+
+        private void OnValidate()
+        {
+            maxHealth = Mathf.Max(1f, maxHealth);
+            moveSpeed = Mathf.Max(0f, moveSpeed);
+            buildingLifetime = Mathf.Max(0f, buildingLifetime);
+            attackDamage = Mathf.Max(0f, attackDamage);
+            attackInterval = Mathf.Max(0.1f, attackInterval);
+            attackRange = Mathf.Max(0.5f, attackRange);
+            detectionRadius = Mathf.Max(attackRange, detectionRadius);
+            splashRadius = Mathf.Max(0f, splashRadius);
+        }
     }
 }

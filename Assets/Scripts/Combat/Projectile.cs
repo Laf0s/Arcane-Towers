@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace ArcaneTowers
@@ -15,32 +14,35 @@ namespace ArcaneTowers
         private Vector3 targetLastPos;
         private float damage;
         private Team sourceTeam;
+        private UnitTargetType splashTargetFilter = UnitTargetType.All;
         private float timer;
 
-        private void Awake()
+        public void Initialize(
+            Health targetHealth,
+            float damageAmount,
+            Team fromTeam,
+            float aoeRadius = 0f,
+            UnitTargetType targetFilter = UnitTargetType.All)
         {
-            EnsureMaterialsValid();
-        }
+            if (targetHealth == null)
+            {
+                Destroy(gameObject);
+                return;
+            }
 
-        public void Initialize(Health targetHealth, float damageAmount, Team fromTeam, float aoeRadius = 0f)
-        {
             target = targetHealth;
             damage = damageAmount;
             sourceTeam = fromTeam;
+            splashTargetFilter = targetFilter;
             if (aoeRadius > 0f) splashRadius = aoeRadius;
 
-            if (target != null)
-            {
-                targetLastPos = target.transform.position + Vector3.up * 1.0f;
-            }
-
+            targetLastPos = target.transform.position + Vector3.up * 1.0f;
             EnsureMaterialsValid();
         }
 
         private void EnsureMaterialsValid()
         {
-            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Universal Render Pipeline/Simple Lit");
-            if (sh == null) return;
+            if (MaterialCache.GetLitShader() == null) return;
 
             bool isArrow = gameObject.name.Contains("Arrow");
             bool isPlasma = gameObject.name.Contains("MagicOrb") || gameObject.name.Contains("Plasma");
@@ -53,25 +55,18 @@ namespace ArcaneTowers
                 {
                     if (tr.sharedMaterial == null || tr.sharedMaterial.shader == null || tr.sharedMaterial.shader.name.Contains("InternalError"))
                     {
-                        Material tMat = new Material(sh);
                         Color tCol = isArrow ? new Color(1.0f, 0.92f, 0.65f)
                                    : isPlasma ? new Color(0.20f, 0.88f, 1.0f)
                                    : isFireOrb ? new Color(1.0f, 0.42f, 0.10f)
                                    : new Color(1.0f, 0.68f, 0.22f);
-                        tMat.SetColor("_BaseColor", tCol);
-                        if (tMat.HasProperty("_EmissionColor"))
-                        {
-                            tMat.SetColor("_EmissionColor", tCol * 2.5f);
-                            tMat.EnableKeyword("_EMISSION");
-                        }
-                        tr.material = tMat;
+                        Material tMat = MaterialCache.GetLit(tCol, tCol * 2.5f, 0.4f);
+                        if (tMat != null) tr.sharedMaterial = tMat;
                     }
                     continue;
                 }
 
-                if (r.sharedMaterial == null || r.sharedMaterial.shader == null || r.sharedMaterial.shader.name.Contains("InternalError"))
+                if (r.sharedMaterial == null || r.sharedMaterial.shader == null || tr_InvalidShader(r.sharedMaterial))
                 {
-                    Material m = new Material(sh);
                     Color baseCol = new Color(0.26f, 0.28f, 0.32f);
                     Color emCol = Color.black;
 
@@ -104,15 +99,15 @@ namespace ArcaneTowers
                         emCol = new Color(0.95f, 0.45f, 0.10f) * 0.6f;
                     }
 
-                    m.SetColor("_BaseColor", baseCol);
-                    if (m.HasProperty("_EmissionColor") && emCol.maxColorComponent > 0.01f)
-                    {
-                        m.SetColor("_EmissionColor", emCol);
-                        m.EnableKeyword("_EMISSION");
-                    }
-                    r.material = m;
+                    Material m = MaterialCache.GetLit(baseCol, emCol, 0.35f);
+                    if (m != null) r.sharedMaterial = m;
                 }
             }
+        }
+
+        private static bool tr_InvalidShader(Material m)
+        {
+            return m == null || m.shader == null || m.shader.name.Contains("InternalError");
         }
 
         private void Update()
@@ -151,43 +146,38 @@ namespace ArcaneTowers
                 return;
             }
 
+            bool isSplash = splashRadius > 0.1f;
+
             if (hitVfxPrefab != null)
             {
                 GameObject vfx = Instantiate(hitVfxPrefab, transform.position, Quaternion.identity);
-                if (splashRadius > 0.1f) vfx.transform.localScale = Vector3.one * 1.6f;
+                if (isSplash) vfx.transform.localScale = Vector3.one * 1.6f;
                 Destroy(vfx, 1.5f);
             }
 
-            bool isSplash = splashRadius > 0.1f;
-
-            // Спалах при влучанні снаряда
-            GameObject flash = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            flash.name = isSplash ? "SplashExplosionFlash" : "ProjectileHitFlash";
-            flash.transform.position = transform.position;
-            flash.transform.localScale = Vector3.one * (isSplash ? splashRadius * 1.35f : 0.48f);
-            Destroy(flash.GetComponent<Collider>());
-
-            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Universal Render Pipeline/Simple Lit");
-            Material mat = new Material(sh);
             Color col = isSplash
                 ? new Color(1.0f, 0.45f, 0.12f)
                 : ((sourceTeam == Team.Player) ? new Color(0.3f, 0.85f, 1f) : new Color(1f, 0.38f, 0.2f));
-            mat.SetColor("_BaseColor", col);
-            if (mat.HasProperty("_EmissionColor"))
+            Material flashMat = MaterialCache.GetLit(col, col * 3.5f, 0.35f);
+            if (flashMat != null)
             {
-                mat.SetColor("_EmissionColor", col * 3.5f);
-                mat.EnableKeyword("_EMISSION");
+                GameObject flash = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                flash.name = isSplash ? "SplashExplosionFlash" : "ProjectileHitFlash";
+                flash.transform.position = transform.position;
+                flash.transform.localScale = Vector3.one * (isSplash ? splashRadius * 1.35f : 0.48f);
+                Destroy(flash.GetComponent<Collider>());
+                flash.GetComponent<Renderer>().sharedMaterial = flashMat;
+                Destroy(flash, isSplash ? 0.20f : 0.12f);
             }
-            flash.GetComponent<Renderer>().material = mat;
-            Destroy(flash, isSplash ? 0.20f : 0.12f);
 
             if (isSplash)
             {
-                TargetScanner.ApplyAreaDamage(transform.position, splashRadius, damage, sourceTeam);
+                TargetScanner.ApplyAreaDamage(transform.position, splashRadius, damage, sourceTeam, splashTargetFilter);
             }
             else if (target != null && !target.IsDead)
             {
-                target.TakeDamage(damage, sourceTeam);
+                IDamageable dmgTarget = target;
+                dmgTarget.TakeDamage(damage, sourceTeam);
             }
 
             Destroy(gameObject);

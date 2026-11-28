@@ -377,6 +377,7 @@ namespace ArcaneTowers
             {
                 GameManager.Instance.OnBattleEnded -= ClosePauseOnBattleEnd;
             }
+            if (Instance == this) Instance = null;
         }
 
         private void ClosePauseOnBattleEnd()

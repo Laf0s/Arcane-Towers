@@ -109,7 +109,7 @@ namespace ArcaneTowers
                 ? ((lane == LaneType.Left) ? playerLeftPath : playerRightPath)
                 : ((lane == LaneType.Left) ? enemyLeftPath : enemyRightPath);
 
-            float spawnX = (lane == LaneType.Left) ? -4.8f : 4.8f;
+            float spawnX = ArenaLayout.GetLaneX(lane);
             float spawnZ = (team == Team.Player) ? -11.5f : 11.5f;
             Vector3 basePos = (path != null && path.waypoints != null && path.waypoints.Count > 0 && path.waypoints[0] != null)
                 ? path.waypoints[0].position

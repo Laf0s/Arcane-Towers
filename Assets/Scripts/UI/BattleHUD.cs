@@ -44,6 +44,7 @@ namespace ArcaneTowers
         private int lastPlayerCrowns = 0;
         private int lastEnemyCrowns = 0;
         private int lastCountdownSec = -1;
+        private bool hasInitializedMatchStart = false;
         private Text bannerTextComp;
 
         private void Awake()
@@ -117,10 +118,13 @@ namespace ArcaneTowers
             }
 
             bool battleAlreadyRunning = GameManager.Instance == null || GameManager.Instance.IsBattleActive;
-            SetHUDVisible(battleAlreadyRunning);
             if (battleAlreadyRunning)
             {
-                ShowTransientBanner("⚔  БІЙ ПОЧАВСЯ!  ⚔", new Color(0.12f, 0.45f, 0.88f, 1.0f), 1.8f);
+                HandleMatchStarted();
+            }
+            else
+            {
+                SetHUDVisible(false);
             }
         }
 
@@ -228,7 +232,12 @@ namespace ArcaneTowers
             SetHUDVisible(true);
             if (pauseHudBtnObj != null) pauseHudBtnObj.SetActive(true);
             RefreshAllSlots();
-            ShowTransientBanner("⚔  БІЙ ПОЧАВСЯ!  ⚔", new Color(0.12f, 0.45f, 0.88f, 1.0f), 1.9f);
+
+            if (!hasInitializedMatchStart)
+            {
+                hasInitializedMatchStart = true;
+                ShowTransientBanner("⚔  БІЙ ПОЧАВСЯ!  ⚔", new Color(0.12f, 0.45f, 0.88f, 1.0f), 1.9f);
+            }
         }
 
         private void HandleBattleEnded()
@@ -451,6 +460,8 @@ namespace ArcaneTowers
                 GameManager.Instance.OnGameOver -= ShowGameOverScreen;
                 GameManager.Instance.OnCrownsChanged -= UpdateCrownScore;
             }
+
+            if (Instance == this) Instance = null;
         }
 
         private void UpdateCrownScore(int playerCrowns, int enemyCrowns)
@@ -735,10 +746,8 @@ namespace ArcaneTowers
 
             if (eventData.button != PointerEventData.InputButton.Left) return;
 
-            if (hud.TryDeploySelectedCardAtScreenPos(eventData.position))
-            {
-                deployedOnPress = true;
-            }
+            deployedOnPress = true;
+            hud.TryDeploySelectedCardAtScreenPos(eventData.position);
         }
 
         public void OnDrag(PointerEventData eventData)

@@ -80,6 +80,7 @@ namespace ArcaneTowers
         private bool enemyLeftTowerDestroyed = false;
         private bool enemyRightTowerDestroyed = false;
         private float lastScreenAspect = -1f;
+        private int lastNotifiedWholeSecond = -1;
 
         public int PlayerCrowns => enemyTowersDestroyedCount;
         public int EnemyCrowns => playerTowersDestroyedCount;
@@ -106,13 +107,14 @@ namespace ArcaneTowers
             }
             Instance = this;
             Time.timeScale = 1.0f;
-            matchDuration = Mathf.Max(15f, matchDuration);
+            matchDuration = Mathf.Max(60f, matchDuration);
+            doubleEnergyThreshold = Mathf.Clamp(doubleEnergyThreshold, 15f, matchDuration * 0.5f);
             timeRemaining = matchDuration;
+            lastNotifiedWholeSecond = -1;
 
             if (gameConfig == null)
             {
-                var configs = Resources.FindObjectsOfTypeAll<GameConfig>();
-                if (configs != null && configs.Length > 0) gameConfig = configs[0];
+                gameConfig = GameConfig.LoadActive();
             }
 
             if (skipMenuOnReload)
@@ -125,22 +127,7 @@ namespace ArcaneTowers
                 currentState = GameState.NotStarted;
             }
 
-            SanitizeSceneObstacles();
             ArenaVisualPolisher.EnsureExists();
-        }
-
-        private void SanitizeSceneObstacles()
-        {
-            Transform[] allTransforms = FindObjectsByType<Transform>();
-            for (int i = 0; i < allTransforms.Length; i++)
-            {
-                Transform t = allTransforms[i];
-                if (t == null) continue;
-                if (t.name.Contains("MountainGrass") || t.name.Contains("SM_Env_RockPile"))
-                {
-                    Destroy(t.gameObject);
-                }
-            }
         }
 
         private void Start()
@@ -156,6 +143,7 @@ namespace ArcaneTowers
                 {
                     BattleQAValidator.RunFullDiagnostics(true);
                 }
+                NotifyTimerIfChanged(force: true);
                 OnMatchStarted?.Invoke();
             }
         }
@@ -164,14 +152,26 @@ namespace ArcaneTowers
         {
             if (IsBattleActive) return;
             currentState = GameState.Playing;
+            matchDuration = Mathf.Max(60f, matchDuration);
+            doubleEnergyThreshold = Mathf.Clamp(doubleEnergyThreshold, 15f, matchDuration * 0.5f);
             timeRemaining = matchDuration;
             AdjustCameraToScreenAspect();
             if (IsTestModeEnabled && EnvironmentMode == AppEnvironmentMode.Testing)
             {
                 BattleQAValidator.RunFullDiagnostics(true);
             }
-            OnTimerUpdated?.Invoke(timeRemaining);
+            NotifyTimerIfChanged(force: true);
             OnMatchStarted?.Invoke();
+        }
+
+        private void NotifyTimerIfChanged(bool force = false)
+        {
+            int currentSecond = Mathf.CeilToInt(timeRemaining);
+            if (force || currentSecond != lastNotifiedWholeSecond)
+            {
+                lastNotifiedWholeSecond = currentSecond;
+                OnTimerUpdated?.Invoke(timeRemaining);
+            }
         }
 
         public void GetTargetCameraPose(out Vector3 pos, out Quaternion rot, out float fov)
@@ -262,6 +262,8 @@ namespace ArcaneTowers
             if (playerRightTower != null && playerRightTower.TryGetComponent<Health>(out var prHealth)) prHealth.OnDeath -= OnPlayerRightPrincessDeath;
             if (enemyLeftTower != null && enemyLeftTower.TryGetComponent<Health>(out var elHealth)) elHealth.OnDeath -= OnEnemyLeftPrincessDeath;
             if (enemyRightTower != null && enemyRightTower.TryGetComponent<Health>(out var erHealth)) erHealth.OnDeath -= OnEnemyRightPrincessDeath;
+
+            if (Instance == this) Instance = null;
         }
 
         private void OnPlayerKingDeath(Health h)
@@ -323,9 +325,8 @@ namespace ArcaneTowers
             }
 
             timeRemaining = Mathf.Max(0f, timeRemaining - Time.deltaTime);
-            OnTimerUpdated?.Invoke(timeRemaining);
+            NotifyTimerIfChanged();
 
-            // Перехід у фазу подвійної енергії на останній хвилині
             if (currentState == GameState.Playing && timeRemaining > 0f && timeRemaining <= doubleEnergyThreshold)
             {
                 ActivateDoubleEnergy();
@@ -367,16 +368,16 @@ namespace ArcaneTowers
                 return;
             }
 
-            float playerTotalHp = CalculateTotalTowerHealth(Team.Player);
-            float enemyTotalHp = CalculateTotalTowerHealth(Team.Enemy);
+            int playerHpInt = Mathf.RoundToInt(CalculateTotalTowerHealth(Team.Player));
+            int enemyHpInt = Mathf.RoundToInt(CalculateTotalTowerHealth(Team.Enemy));
 
-            if (playerTotalHp > enemyTotalHp)
+            if (playerHpInt > enemyHpInt)
             {
-                EndGame(GameResult.Victory, $"Час вийшов! У вас більше здоров'я споруд ({Mathf.RoundToInt(playerTotalHp)} HP проти {Mathf.RoundToInt(enemyTotalHp)} HP)!");
+                EndGame(GameResult.Victory, $"Час вийшов! У вас більше здоров'я споруд ({playerHpInt} HP проти {enemyHpInt} HP)!");
             }
-            else if (enemyTotalHp > playerTotalHp)
+            else if (enemyHpInt > playerHpInt)
             {
-                EndGame(GameResult.Defeat, $"Час вийшов! У ворога більше здоров'я споруд ({Mathf.RoundToInt(enemyTotalHp)} HP проти {Mathf.RoundToInt(playerTotalHp)} HP)!");
+                EndGame(GameResult.Defeat, $"Час вийшов! У ворога більше здоров'я споруд ({enemyHpInt} HP проти {playerHpInt} HP)!");
             }
             else
             {
@@ -435,6 +436,12 @@ namespace ArcaneTowers
             skipSplashOnMenuReturn = true;
             Time.timeScale = 1.0f;
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        }
+
+        private void OnValidate()
+        {
+            matchDuration = Mathf.Max(60f, matchDuration);
+            doubleEnergyThreshold = Mathf.Clamp(doubleEnergyThreshold, 15f, matchDuration * 0.5f);
         }
     }
 }

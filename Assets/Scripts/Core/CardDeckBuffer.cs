@@ -4,7 +4,7 @@ using UnityEngine;
 namespace ArcaneTowers
 {
     // Буфер ротації колоди (рука + черга) за принципом Single Responsibility (SRP).
-    // Використовується як гравцем (DeckManager), так і ШІ (AIController), підтримує колоди з 1..N карт.
+    // Спільний для DeckManager та AIController, безпечно підтримує колоди з 1..N карт.
     public class CardDeckBuffer
     {
         private readonly int handSize;
@@ -21,7 +21,7 @@ namespace ArcaneTowers
             handSize = Mathf.Max(1, maxHandSize);
         }
 
-        public void Initialize(IReadOnlyList<CardData> sourceCards, bool shuffle = true)
+        public void Initialize(IReadOnlyList<CardData> sourceCards, bool shuffle = true, bool warnIfUndersized = true)
         {
             currentHand.Clear();
             cardQueue.Clear();
@@ -35,6 +35,11 @@ namespace ArcaneTowers
             }
 
             if (validCards.Count == 0) return;
+
+            if (warnIfUndersized && validCards.Count < handSize)
+            {
+                Debug.LogWarning($"[CardDeckBuffer] У колоді лише {validCards.Count} карт (менше ніж {handSize} слотів руки).");
+            }
 
             if (shuffle)
             {
@@ -65,7 +70,6 @@ namespace ArcaneTowers
             return currentHand[slotIndex];
         }
 
-        // Ротація слота після розіграшу карти (безпечно працює і при <= 4 картах, коли черга порожня)
         public CardData RotateSlot(int slotIndex)
         {
             if (slotIndex < 0 || slotIndex >= currentHand.Count) return null;

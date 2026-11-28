@@ -3,9 +3,11 @@ using UnityEngine;
 
 namespace ArcaneTowers
 {
-    // Спільний сервіс пошуку цілей без зайвих алокацій пам'яті для веж, юнітів та снарядів (SRP / DRY)
+    // Спільний сервіс пошуку цілей без алокацій пам'яті для веж, юнітів та снарядів (SRP / DRY / DIP)
     public static class TargetScanner
     {
+        private static readonly Collider[] sharedSplashBuffer = new Collider[128];
+
         public static Health FindBestTarget(
             Vector3 origin,
             float scanRadius,
@@ -46,7 +48,7 @@ namespace ArcaneTowers
                 if (flatDist > maxFlatDistance) continue;
 
                 float score = flatDist;
-                if (prioritizeDefensiveBuildings && candidate.isBuilding && candidate.GetComponent<Tower>() == null)
+                if (prioritizeDefensiveBuildings && candidate.isBuilding && !candidate.isTower)
                 {
                     score -= 1.2f;
                 }
@@ -61,20 +63,29 @@ namespace ArcaneTowers
             return bestTarget;
         }
 
-        public static void ApplyAreaDamage(Vector3 center, float radius, float damage, Team attackerTeam)
+        public static void ApplyAreaDamage(
+            Vector3 center,
+            float radius,
+            float damage,
+            Team attackerTeam,
+            UnitTargetType targetFilter = UnitTargetType.All)
         {
-            Collider[] cols = Physics.OverlapSphere(center, radius);
-            HashSet<Health> hitTargets = new HashSet<Health>();
+            int count = Physics.OverlapSphereNonAlloc(center, radius, sharedSplashBuffer);
+            HashSet<IDamageable> hitTargets = new HashSet<IDamageable>();
 
-            for (int i = 0; i < cols.Length; i++)
+            for (int i = 0; i < count; i++)
             {
-                Collider c = cols[i];
+                Collider c = sharedSplashBuffer[i];
                 if (c == null) continue;
 
-                Health h = c.GetComponentInParent<Health>();
-                if (h != null && !h.IsDead && h.team != attackerTeam && hitTargets.Add(h))
+                IDamageable target = c.GetComponentInParent<IDamageable>();
+                if (target == null || target.IsDead || target.Team == attackerTeam) continue;
+                if (targetFilter == UnitTargetType.BuildingsOnly && !target.IsBuilding) continue;
+                if (targetFilter == UnitTargetType.GroundOnly && target.IsFlying) continue;
+
+                if (hitTargets.Add(target))
                 {
-                    h.TakeDamage(damage, attackerTeam);
+                    target.TakeDamage(damage, attackerTeam);
                 }
             }
         }

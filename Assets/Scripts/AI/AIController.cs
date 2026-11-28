@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ArcaneTowers
 {
-    // Тактичний контролер ШІ: приймає рішення на основі загроз і делегує ротацію та спавн спільним сервісам (SOLID: SRP / DRY)
+    // Тактичний контролер ШІ: працює через CardDeckBuffer, BattleRegistry, ArenaLayout та BattleSpawnService (SOLID: SRP / DRY)
     public class AIController : MonoBehaviour
     {
         [Header("Параметри прийняття рішень ШІ")]
@@ -18,6 +18,7 @@ namespace ArcaneTowers
         [SerializeField] private List<CardData> aiDeck = new List<CardData>();
 
         [Header("Енергія ШІ")]
+        [SerializeField] private float startingEnergy = 5.0f;
         [SerializeField] private float currentEnergy = 5.0f;
         [SerializeField] private float maxEnergy = 10.0f;
         [SerializeField] private float baseRegenRate = 0.5f;
@@ -33,10 +34,16 @@ namespace ArcaneTowers
         public float MaxEnergy => maxEnergy;
 
         private readonly CardDeckBuffer deckBuffer = new CardDeckBuffer(DeckManager.HAND_SIZE);
+        private readonly Collider[] aiScanBuffer = new Collider[128];
         private float thinkTimer;
 
         private Tower playerLeft;
         private Tower playerRight;
+
+        private void Awake()
+        {
+            currentEnergy = Mathf.Clamp(startingEnergy, 0f, maxEnergy);
+        }
 
         private void Start()
         {
@@ -46,7 +53,6 @@ namespace ArcaneTowers
             playerRight = GameObject.Find("Tower_Princess_Right_Player")?.GetComponent<Tower>();
 
             InitializeAIDeck();
-            currentEnergy = 5.0f;
         }
 
         public void InitializeAIDeck()
@@ -84,7 +90,7 @@ namespace ArcaneTowers
             if (source.Count == 0)
             {
                 Debug.LogWarning("[AIController] Колода ШІ порожня — додайте CardData у список aiDeck.");
-                deckBuffer.Initialize(null);
+                deckBuffer.Initialize(null, warnIfUndersized: false);
                 return;
             }
 
@@ -97,16 +103,19 @@ namespace ArcaneTowers
             {
                 case 0:
                     thinkInterval = 2.6f;
+                    minOffenseMana = 4.5f;
                     baseRegenRate = 0.44f;
                     doubleRegenRate = 0.88f;
                     break;
                 case 2:
                     thinkInterval = 1.25f;
+                    minOffenseMana = 3.5f;
                     baseRegenRate = 0.58f;
                     doubleRegenRate = 1.15f;
                     break;
                 default:
                     thinkInterval = 1.9f;
+                    minOffenseMana = 4.0f;
                     baseRegenRate = 0.50f;
                     doubleRegenRate = 1.00f;
                     break;
@@ -143,26 +152,26 @@ namespace ArcaneTowers
             IReadOnlyList<CardData> handCards = deckBuffer.CurrentHand;
             if (handCards == null || handCards.Count == 0) return;
 
-            int leftThreats = CountPlayerUnitsNear(new Vector3(-4.8f, 0f, 8.6f), towerThreatRadius);
-            int rightThreats = CountPlayerUnitsNear(new Vector3(4.8f, 0f, 8.6f), towerThreatRadius);
-            int kingThreats = CountPlayerUnitsNear(new Vector3(0f, 0f, 12.2f), towerThreatRadius);
+            int leftThreats = CountPlayerUnitsNear(ArenaLayout.EnemyLeftPrincessPos, towerThreatRadius);
+            int rightThreats = CountPlayerUnitsNear(ArenaLayout.EnemyRightPrincessPos, towerThreatRadius);
+            int kingThreats = CountPlayerUnitsNear(ArenaLayout.EnemyKingPos, towerThreatRadius);
 
             int fireballIndex = FindHandCardIndex(CardType.Spell, SpellType.Damage);
             if (fireballIndex != -1 && CanAfford(handCards[fireballIndex]))
             {
                 if (kingThreats >= 2)
                 {
-                    PlayAICard(fireballIndex, FindClusterCenter(new Vector3(0f, 0f, 12.2f), towerThreatRadius), LaneType.Left);
+                    PlayAICard(fireballIndex, FindClusterCenter(ArenaLayout.EnemyKingPos, towerThreatRadius), LaneType.Left);
                     return;
                 }
                 if (leftThreats >= 2)
                 {
-                    PlayAICard(fireballIndex, FindClusterCenter(new Vector3(-4.8f, 0f, 8.6f), towerThreatRadius), LaneType.Left);
+                    PlayAICard(fireballIndex, FindClusterCenter(ArenaLayout.EnemyLeftPrincessPos, towerThreatRadius), LaneType.Left);
                     return;
                 }
                 if (rightThreats >= 2)
                 {
-                    PlayAICard(fireballIndex, FindClusterCenter(new Vector3(4.8f, 0f, 8.6f), towerThreatRadius), LaneType.Right);
+                    PlayAICard(fireballIndex, FindClusterCenter(ArenaLayout.EnemyRightPrincessPos, towerThreatRadius), LaneType.Right);
                     return;
                 }
             }
@@ -205,10 +214,10 @@ namespace ArcaneTowers
             return DeploymentValidator.IsCardConfigured(card, Team.Enemy) && currentEnergy >= card.manaCost;
         }
 
-        private bool HasActiveEnemyDefensiveBuilding()
+        private static bool HasActiveEnemyDefensiveBuilding()
         {
-            Unit[] units = FindObjectsByType<Unit>();
-            for (int i = 0; i < units.Length; i++)
+            IReadOnlyList<Unit> units = BattleRegistry.Units;
+            for (int i = 0; i < units.Count; i++)
             {
                 Unit u = units[i];
                 if (u != null && u.team == Team.Enemy && u.Health != null && !u.Health.IsDead && u.Health.isBuilding)
@@ -281,16 +290,36 @@ namespace ArcaneTowers
             return (leftHp <= rightHp) ? LaneType.Left : LaneType.Right;
         }
 
-        private Vector3 GetOffensiveSpawnPosition(LaneType lane)
+        private static Vector3 GetOffensiveSpawnPosition(LaneType lane)
         {
-            float x = (lane == LaneType.Left) ? -4.8f : 4.8f;
-            return new Vector3(x, 0f, Random.Range(3.2f, 5.2f));
+            return new Vector3(ArenaLayout.GetLaneX(lane), 0f, Random.Range(3.2f, 5.2f));
         }
 
-        private Vector3 GetDefensiveSpawnPosition(LaneType lane)
+        private static Vector3 GetDefensiveSpawnPosition(LaneType lane)
         {
-            float x = (lane == LaneType.Left) ? -4.8f : 4.8f;
-            return new Vector3(x, 0f, Random.Range(6.2f, 7.8f));
+            return new Vector3(ArenaLayout.GetLaneX(lane), 0f, Random.Range(6.2f, 7.8f));
+        }
+
+        private static bool TryFindEnemyBuildingSpot(LaneType lane, out Vector3 buildingPos)
+        {
+            float sideSign = (lane == LaneType.Left) ? -1f : 1f;
+            Vector3[] candidates = {
+                new Vector3(sideSign * 1.6f, 0f, 5.6f),
+                new Vector3(0f, 0f, 6.2f),
+                new Vector3(sideSign * 2.5f, 0f, 6.4f)
+            };
+
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                if (!DeploymentValidator.IsBlockedByTowerOrBuilding(candidates[i], isBuildingCard: true))
+                {
+                    buildingPos = candidates[i];
+                    return true;
+                }
+            }
+
+            buildingPos = Vector3.zero;
+            return false;
         }
 
         private void PlayAICard(int handIndex, Vector3 targetPos, LaneType lane)
@@ -298,32 +327,47 @@ namespace ArcaneTowers
             if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return;
 
             CardData card = deckBuffer.GetCardInSlot(handIndex);
-            if (!CanAfford(card)) return;
+            if (card == null) return;
 
-            currentEnergy -= card.manaCost;
+            if (!DeploymentValidator.IsCardConfigured(card, Team.Enemy))
+            {
+                deckBuffer.RotateSlot(handIndex);
+                return;
+            }
 
+            if (currentEnergy < card.manaCost) return;
+
+            bool spawned = false;
             if (card.cardType == CardType.Unit)
             {
-                Vector3 spawnPos = (card.unitData != null && card.unitData.isBuilding)
-                    ? new Vector3((lane == LaneType.Left) ? -1.6f : 1.6f, 0f, 5.6f)
-                    : targetPos;
+                Vector3 spawnPos = targetPos;
+                if (card.unitData.isBuilding && !TryFindEnemyBuildingSpot(lane, out spawnPos))
+                {
+                    return;
+                }
+
                 WaypointPath path = (lane == LaneType.Left) ? enemyLeftPath : enemyRightPath;
-                BattleSpawnService.SpawnUnitSquad(card, Team.Enemy, lane, spawnPos, path);
+                spawned = BattleSpawnService.SpawnUnitSquad(card, Team.Enemy, lane, spawnPos, path);
             }
             else if (card.cardType == CardType.Spell)
             {
-                BattleSpawnService.CastSpell(card, Team.Enemy, targetPos);
+                spawned = BattleSpawnService.CastSpell(card, Team.Enemy, targetPos);
             }
 
-            deckBuffer.RotateSlot(handIndex);
+            if (spawned)
+            {
+                currentEnergy -= card.manaCost;
+                deckBuffer.RotateSlot(handIndex);
+            }
         }
 
         private int CountPlayerUnitsNear(Vector3 center, float radius)
         {
-            Collider[] hits = Physics.OverlapSphere(center, radius);
+            int hitCount = Physics.OverlapSphereNonAlloc(center, radius, aiScanBuffer);
             HashSet<Health> counted = new HashSet<Health>();
-            foreach (var h in hits)
+            for (int i = 0; i < hitCount; i++)
             {
+                Collider h = aiScanBuffer[i];
                 if (h == null) continue;
                 var health = h.GetComponentInParent<Health>();
                 if (health != null && health.team == Team.Player && !health.isBuilding && !health.IsDead)
@@ -336,11 +380,12 @@ namespace ArcaneTowers
 
         private Vector3 FindClusterCenter(Vector3 center, float radius)
         {
-            Collider[] hits = Physics.OverlapSphere(center, radius);
+            int hitCount = Physics.OverlapSphereNonAlloc(center, radius, aiScanBuffer);
             HashSet<Health> counted = new HashSet<Health>();
             Vector3 sum = Vector3.zero;
-            foreach (var h in hits)
+            for (int i = 0; i < hitCount; i++)
             {
+                Collider h = aiScanBuffer[i];
                 if (h == null) continue;
                 var health = h.GetComponentInParent<Health>();
                 if (health != null && health.team == Team.Player && !health.isBuilding && !health.IsDead && counted.Add(health))
@@ -351,12 +396,13 @@ namespace ArcaneTowers
             return (counted.Count > 0) ? (sum / counted.Count) : center;
         }
 
-        private bool FindWoundedAllyCluster(out Vector3 target)
+        private static bool FindWoundedAllyCluster(out Vector3 target)
         {
             target = Vector3.zero;
-            Unit[] units = FindObjectsByType<Unit>();
-            foreach (var u in units)
+            IReadOnlyList<Unit> units = BattleRegistry.Units;
+            for (int i = 0; i < units.Count; i++)
             {
+                Unit u = units[i];
                 if (u != null && u.team == Team.Enemy && u.Health != null && !u.Health.IsDead &&
                     !u.Health.isBuilding && (u.data == null || !u.data.isBuilding))
                 {

@@ -4,8 +4,7 @@ using UnityEngine;
 
 namespace ArcaneTowers
 {
-    // Менеджер колоди гравця: координує ротацію карт через CardDeckBuffer,
-    // перевірку правил через DeploymentValidator та спавн через BattleSpawnService (SOLID: SRP / DIP)
+    // Менеджер колоди гравця: працює через абстракції IManaProvider та IBattleStateProvider (SOLID: SRP / DIP)
     public class DeckManager : MonoBehaviour
     {
         public static DeckManager Instance { get; private set; }
@@ -20,12 +19,24 @@ namespace ArcaneTowers
         public const int HAND_SIZE = 4;
         private readonly CardDeckBuffer deckBuffer = new CardDeckBuffer(HAND_SIZE);
 
+        private IManaProvider manaProvider;
+        private IBattleStateProvider battleStateProvider;
+
         public event Action<int, CardData, CardData> OnHandCardReplaced;
         public event Action OnDeckInitialized;
 
         public IReadOnlyList<CardData> AllCards => allCards;
         public IReadOnlyList<CardData> CurrentHand => deckBuffer.CurrentHand;
         public CardData NextCard => deckBuffer.NextCard;
+
+        private IManaProvider ActiveMana => manaProvider ?? ManaSystem.Instance;
+        private IBattleStateProvider ActiveBattleState => battleStateProvider ?? GameManager.Instance;
+
+        public void ConfigureDependencies(IManaProvider customMana, IBattleStateProvider customBattleState)
+        {
+            manaProvider = customMana;
+            battleStateProvider = customBattleState;
+        }
 
         private void Awake()
         {
@@ -35,6 +46,11 @@ namespace ArcaneTowers
                 return;
             }
             Instance = this;
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
         }
 
         private void Start()
@@ -52,7 +68,7 @@ namespace ArcaneTowers
 
         public bool CanDeployAt(CardData card, Vector3 worldPos)
         {
-            return DeploymentValidator.CanDeployPlayerCardAt(card, worldPos, GameManager.Instance);
+            return DeploymentValidator.CanDeployPlayerCardAt(card, worldPos, ActiveBattleState);
         }
 
         public static bool IsBlockedByTowerOrBuilding(Vector3 worldPos, bool isBuildingCard)
@@ -67,26 +83,35 @@ namespace ArcaneTowers
 
         public bool TryPlayCard(int handIndex, Vector3 targetWorldPos)
         {
-            if (GameManager.Instance != null && !GameManager.Instance.IsBattleActive) return false;
+            IBattleStateProvider state = ActiveBattleState;
+            if (state != null && !state.IsBattleActive) return false;
             if (Time.timeScale <= 0.01f) return false;
 
             CardData card = deckBuffer.GetCardInSlot(handIndex);
             if (card == null || !CanDeployAt(card, targetWorldPos)) return false;
 
-            if (ManaSystem.Instance != null && !ManaSystem.Instance.TrySpendMana(card.manaCost))
+            IManaProvider mana = ActiveMana;
+            if (mana != null && !mana.TrySpendMana(card.manaCost))
             {
                 return false;
             }
 
+            bool spawned = false;
             if (card.cardType == CardType.Unit)
             {
                 LaneType lane = (targetWorldPos.x < 0f) ? LaneType.Left : LaneType.Right;
                 WaypointPath path = (lane == LaneType.Left) ? playerLeftPath : playerRightPath;
-                BattleSpawnService.SpawnUnitSquad(card, Team.Player, lane, targetWorldPos, path);
+                spawned = BattleSpawnService.SpawnUnitSquad(card, Team.Player, lane, targetWorldPos, path);
             }
             else if (card.cardType == CardType.Spell)
             {
-                BattleSpawnService.CastSpell(card, Team.Player, targetWorldPos);
+                spawned = BattleSpawnService.CastSpell(card, Team.Player, targetWorldPos);
+            }
+
+            if (!spawned)
+            {
+                mana?.AddMana(card.manaCost);
+                return false;
             }
 
             CardData newCard = deckBuffer.RotateSlot(handIndex);

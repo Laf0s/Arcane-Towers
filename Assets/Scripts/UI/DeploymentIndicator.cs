@@ -32,6 +32,11 @@ namespace ArcaneTowers
             Hide();
         }
 
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
         private void BuildVisualsIfNeeded()
         {
             if (circleLine == null)

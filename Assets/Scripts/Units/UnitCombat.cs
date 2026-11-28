@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace ArcaneTowers
@@ -21,13 +20,18 @@ namespace ArcaneTowers
         public GameObject projectilePrefab;
         public Transform shotPoint;
 
+        private const float RetargetCheckInterval = 0.35f;
+
         private float attackTimer;
         private float retargetTimer;
         private bool isEngagedInRange;
         private Health currentTarget;
         private UnitMovement movement;
         private Health myHealth;
-        private readonly Collider[] hitBuffer = new Collider[40];
+        private UnitAnimator unitAnimator;
+        private Tower cachedTargetTower;
+        private Health cachedTargetTowerHealth;
+        private readonly Collider[] hitBuffer = new Collider[128];
 
         public Health CurrentTarget => currentTarget;
 
@@ -35,6 +39,7 @@ namespace ArcaneTowers
         {
             movement = GetComponent<UnitMovement>();
             myHealth = GetComponent<Health>();
+            unitAnimator = GetComponent<UnitAnimator>();
         }
 
         private void Start()
@@ -46,10 +51,10 @@ namespace ArcaneTowers
         {
             if (data == null) return;
 
-            detectionRadius = data.detectionRadius > 0 ? data.detectionRadius : 7.5f;
-            attackRange = data.attackRange > 0 ? data.attackRange : 1.8f;
+            detectionRadius = data.detectionRadius > 0f ? data.detectionRadius : 7.5f;
+            attackRange = data.attackRange > 0f ? data.attackRange : 1.8f;
             attackDamage = data.attackDamage;
-            attackInterval = data.attackInterval;
+            attackInterval = Mathf.Max(0.1f, data.attackInterval);
             targetType = data.targetType;
             splashRadius = data.splashRadius;
             isStationaryBuilding = data.isBuilding;
@@ -69,14 +74,18 @@ namespace ArcaneTowers
                 return;
             }
 
-            attackTimer += Time.deltaTime;
+            attackTimer = Mathf.Min(attackTimer + Time.deltaTime, attackInterval);
             retargetTimer += Time.deltaTime;
 
-            // Періодичний перегляд ближчої цілі
-            if (retargetTimer >= 0.35f)
+            if (retargetTimer >= RetargetCheckInterval)
             {
                 retargetTimer = 0f;
+                Health previousTarget = currentTarget;
                 FindTarget();
+                if (currentTarget != previousTarget)
+                {
+                    isEngagedInRange = false;
+                }
             }
 
             if (currentTarget == null || currentTarget.IsDead || !currentTarget.gameObject.activeInHierarchy ||
@@ -98,7 +107,6 @@ namespace ArcaneTowers
                 new Vector2(transform.position.x, transform.position.z),
                 new Vector2(targetPos.x, targetPos.z));
 
-            // Врахування фізичного радіуса споруди або цілі
             float effectiveRange = attackRange;
             if (movement != null && movement.CollisionRadius > 0.35f)
             {
@@ -107,9 +115,19 @@ namespace ArcaneTowers
 
             if (currentTarget.isBuilding)
             {
-                Tower t = currentTarget.GetComponent<Tower>();
-                if (t != null) effectiveRange += t.isKingTower ? 1.65f : 1.25f;
-                else effectiveRange += 0.95f;
+                if (currentTarget.isTower)
+                {
+                    if (cachedTargetTowerHealth != currentTarget)
+                    {
+                        cachedTargetTowerHealth = currentTarget;
+                        cachedTargetTower = currentTarget.GetComponent<Tower>();
+                    }
+                    effectiveRange += (cachedTargetTower != null && cachedTargetTower.isKingTower) ? 1.65f : 1.25f;
+                }
+                else
+                {
+                    effectiveRange += 0.95f;
+                }
             }
             else if (!isRanged)
             {
@@ -124,7 +142,7 @@ namespace ArcaneTowers
                 if (movement != null) movement.Stop();
 
                 Vector3 dir = (targetPos - transform.position).normalized;
-                dir.y = 0;
+                dir.y = 0f;
                 if (dir.sqrMagnitude > 0.001f)
                 {
                     transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir), Time.deltaTime * 12f);
@@ -175,8 +193,7 @@ namespace ArcaneTowers
                 return;
             }
 
-            var anim = GetComponent<UnitAnimator>();
-            if (anim != null) anim.TriggerAttack(attackInterval);
+            if (unitAnimator != null) unitAnimator.TriggerAttack(attackInterval);
 
             if (AudioManager.Instance != null)
             {
@@ -200,7 +217,7 @@ namespace ArcaneTowers
                 Projectile proj = projObj.GetComponent<Projectile>();
                 if (proj != null)
                 {
-                    proj.Initialize(currentTarget, attackDamage, myTeam, splashRadius);
+                    proj.Initialize(currentTarget, attackDamage, myTeam, splashRadius, targetType);
                 }
             }
             else
@@ -208,32 +225,25 @@ namespace ArcaneTowers
                 SpawnMeleeHitSpark(currentTarget.transform.position + Vector3.up * 0.9f, targetType == UnitTargetType.BuildingsOnly);
                 if (splashRadius > 0.1f)
                 {
-                    TargetScanner.ApplyAreaDamage(currentTarget.transform.position, splashRadius, attackDamage, myTeam);
+                    TargetScanner.ApplyAreaDamage(currentTarget.transform.position, splashRadius, attackDamage, myTeam, targetType);
                 }
                 else
                 {
-                    currentTarget.TakeDamage(attackDamage, myTeam);
+                    IDamageable dmgTarget = currentTarget;
+                    dmgTarget.TakeDamage(attackDamage, myTeam);
                 }
             }
         }
 
         private void SpawnMeleeHitSpark(Vector3 pos, bool isHeavySlam)
         {
-            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Universal Render Pipeline/Simple Lit");
-            if (sh == null) return;
-
             Team myTeam = (myHealth != null) ? myHealth.team : Team.Player;
             Color col = isHeavySlam
                 ? new Color(1.0f, 0.58f, 0.16f)
                 : (myTeam == Team.Player ? new Color(0.55f, 0.92f, 1.0f) : new Color(1.0f, 0.52f, 0.25f));
 
-            Material mat = new Material(sh);
-            mat.SetColor("_BaseColor", col);
-            if (mat.HasProperty("_EmissionColor"))
-            {
-                mat.SetColor("_EmissionColor", col * 3.2f);
-                mat.EnableKeyword("_EMISSION");
-            }
+            Material mat = MaterialCache.GetLit(col, col * 3.2f, 0.35f);
+            if (mat == null) return;
 
             if (isHeavySlam)
             {
@@ -242,7 +252,7 @@ namespace ArcaneTowers
                 ring.transform.position = new Vector3(pos.x, 0.08f, pos.z);
                 ring.transform.localScale = new Vector3(2.2f, 0.04f, 2.2f);
                 Destroy(ring.GetComponent<Collider>());
-                ring.GetComponent<Renderer>().material = mat;
+                ring.GetComponent<Renderer>().sharedMaterial = mat;
                 Destroy(ring, 0.18f);
             }
             else
@@ -253,7 +263,7 @@ namespace ArcaneTowers
                 slashArc.transform.rotation = transform.rotation * Quaternion.Euler(0f, 0f, 28f);
                 slashArc.transform.localScale = new Vector3(1.15f, 0.025f, 0.55f);
                 Destroy(slashArc.GetComponent<Collider>());
-                slashArc.GetComponent<Renderer>().material = mat;
+                slashArc.GetComponent<Renderer>().sharedMaterial = mat;
                 Destroy(slashArc, 0.12f);
 
                 GameObject spark = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -261,7 +271,7 @@ namespace ArcaneTowers
                 spark.transform.position = transform.position + Vector3.up * 1.05f + transform.forward * 0.85f;
                 spark.transform.localScale = Vector3.one * 0.34f;
                 Destroy(spark.GetComponent<Collider>());
-                spark.GetComponent<Renderer>().material = mat;
+                spark.GetComponent<Renderer>().sharedMaterial = mat;
                 Destroy(spark, 0.12f);
             }
         }
